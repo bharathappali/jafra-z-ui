@@ -31,6 +31,11 @@ export const state = {
   live: true,
   chats: {},
   lastContext: null,
+  settingsOpen: false,
+  settingsFocusId: null,
+  loadError: null,
+  pending: false,
+  lastWindow: null,
 };
 
 /** One analyzer client; rebuilt when the analyzer URL changes. */
