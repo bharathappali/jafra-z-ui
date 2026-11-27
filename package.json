@@ -13,6 +13,7 @@
     "axe": "node scripts/axe.mjs",
     "mocks": "node scripts/run-mocks.mjs",
     "dev:mock": "node scripts/dev-mock.mjs",
+    "smoke": "node scripts/smoke.mjs",
     "check-pins": "vitest run scripts/check-pins.test.js"
   },
   "dependencies": {
@@ -33,7 +34,7 @@
     "axe-core": "4.10.3",
     "jsdom": "26.1.0",
     "playwright": "1.58.2",
-    "vite": "^6.3.5",
+    "vite": "6.3.5",
     "vitest": "3.2.4"
   }
 }

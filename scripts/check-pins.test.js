@@ -14,6 +14,7 @@ const EXACT = [
   'react-dom',
   '@stylexjs/stylex',
   'echarts',
+  'vite',
 ];
 
 function versionOf(name) {

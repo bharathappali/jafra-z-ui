@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -25,8 +26,8 @@ function walk(dir, pred, out = []) {
 }
 
 describe('mocks isolation', () => {
-  it('src does not import from mocks/', () => {
-    const files = walk(join(root, 'src'), (p) => /\.(js|jsx)$/.test(p));
+  it('non-test src does not import from mocks/', () => {
+    const files = walk(join(root, 'src'), (p) => /\.(js|jsx)$/.test(p) && !/\.test\.(js|jsx)$/.test(p));
     const hits = [];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
@@ -35,12 +36,19 @@ describe('mocks isolation', () => {
     expect(hits).toEqual([]);
   });
 
-  it('dist bundle does not contain mock markers (skip if no dist)', () => {
+  it('dist bundle does not contain mock markers', () => {
     const dist = join(root, 'dist');
     if (!existsSync(dist)) {
-      console.warn('dist/ missing — skip bundle marker scan (run npm run build first)');
-      return;
+      const built = spawnSync('npx', ['vite', 'build'], {
+        cwd: root,
+        encoding: 'utf8',
+        env: { ...process.env, CI: '1' },
+      });
+      if (built.status !== 0) {
+        throw new Error(`vite build failed (dist missing):\n${built.stderr || built.stdout}`);
+      }
     }
+    expect(existsSync(dist)).toBe(true);
     const files = walk(dist, (p) => /\.(js|css|html|map)$/.test(p));
     const hits = [];
     for (const file of files) {

@@ -29,13 +29,15 @@ const env = {
   VITE_JAFRAZ_URL: 'http://127.0.0.1:8801',
 };
 
+const vitePort = String(process.env.PORT_VITE || process.env.DEV_PORT || 5173);
+
 const kids = [
   spawn(process.execPath, [analyzer], { stdio: 'inherit', env, cwd: root }),
   spawn(process.execPath, [llm], { stdio: 'inherit', env, cwd: root }),
-  spawn(viteBin, [], { stdio: 'inherit', env, cwd: root }),
+  spawn(viteBin, ['--port', vitePort, '--strictPort'], { stdio: 'inherit', env, cwd: root }),
 ];
 
-console.log('dev:mock → analyzer :8799, Laya :8800, Jafra Z :8801 + Vite');
+console.log(`dev:mock → analyzer :8799, Laya :8800, Jafra Z :8801 + Vite :${vitePort}`);
 console.log('VITE_ANALYZER_URL=http://127.0.0.1:8799 VITE_LAYA_URL=http://127.0.0.1:8800 VITE_JAFRAZ_URL=http://127.0.0.1:8801');
 
 function shutdown(sig) {
