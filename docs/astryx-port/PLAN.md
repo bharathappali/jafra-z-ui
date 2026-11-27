@@ -533,4 +533,4 @@ Breakpoints: **1180** (KUSMA sheet / incident stack), **860** (attention 1-col),
 
 ## Phase order note
 
-Do not start Phase 1 until Stark has committed Phase 0 docs and says to proceed — **unless Stark has already approved this plan for full execution.** One task = one commit; hand over commit commands each time; Cursor never runs `git commit`.
+Do not start Phase 1 until Stark has committed Phase 0 docs and says to proceed. One task = one commit; hand over commit commands each time; Cursor never runs `git commit`.
