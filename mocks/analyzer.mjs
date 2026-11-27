@@ -1,12 +1,66 @@
 #!/usr/bin/env node
 /**
  * Dev-only analyzer v2 stub. Default PORT 8799.
+ * Shapes match v43 consumers (dashboard.js / charts.js).
  * Stale demo (off by default): STALE_AFTER_S=25 STALE_GROUP=thread
- *   → matching /charts/* and /query return 503 after N seconds.
  * Stable incident ids: DUMMY_ANCHOR_MS (or process boot time).
  */
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
+
+const GROUPS = [
+  { group: 'cpu', state: 'critical', metric: 'cpu.throttled.pct', value: 42, normal: 8, unit: 'pct', vs_normal: 5.25 },
+  { group: 'heap', state: 'warning', metric: 'heap.used.bytes', value: 1_800_000_000, normal: 1_200_000_000, unit: 'bytes', vs_normal: 1.5 },
+  { group: 'gc', state: 'warning', metric: 'gc.pause.us', value: 180_000, normal: 40_000, unit: 'us', vs_normal: 4.5 },
+  { group: 'metaspace', state: 'ok', metric: 'metaspace.used.bytes', value: 96_000_000, normal: 90_000_000, unit: 'bytes', vs_normal: 1.07 },
+  { group: 'codecache', state: 'ok', metric: 'codecache.used.bytes', value: 48_000_000, normal: 45_000_000, unit: 'bytes', vs_normal: 1.07 },
+  { group: 'nmt', state: 'unavailable', metric: 'nmt.total.bytes', value: null, normal: null, unit: 'bytes', vs_normal: null, flags: ['nmt_off'], reason: 'NMT is off' },
+  { group: 'container', state: 'ok', metric: 'container.memory.used.bytes', value: 2_100_000_000, normal: 2_000_000_000, unit: 'bytes', vs_normal: 1.05 },
+  { group: 'threads', state: 'critical', metric: 'threads.live.count', value: 220, normal: 80, unit: 'count', vs_normal: 2.75 },
+  { group: 'locks', state: 'ok', metric: 'locks.contended.per_s', value: 12, normal: 10, unit: 'count_per_s', vs_normal: 1.2 },
+  { group: 'vt', state: 'ok', metric: 'vt.pinned.per_s', value: 0.2, normal: 0.1, unit: 'count_per_s', vs_normal: 2.0 },
+  { group: 'safepoint', state: 'ok', metric: 'safepoint.duration.us', value: 800, normal: 600, unit: 'us', vs_normal: 1.33 },
+  { group: 'jit', state: 'ok', metric: 'jit.queue.count', value: 4, normal: 3, unit: 'count', vs_normal: 1.33 },
+  { group: 'classes', state: 'ok', metric: 'classes.loaded.count', value: 12_400, normal: 12_000, unit: 'count', vs_normal: 1.03 },
+  { group: 'socket', state: 'ok', metric: 'socket.read.us', value: 2_500, normal: 2_000, unit: 'us', vs_normal: 1.25 },
+  { group: 'file', state: 'ok', metric: 'file.read.bytes_per_s', value: 120_000, normal: 100_000, unit: 'bytes_per_s', vs_normal: 1.2 },
+  { group: 'exceptions', state: 'ok', metric: 'exceptions.thrown.per_s', value: 0.4, normal: 0.2, unit: 'count_per_s', vs_normal: 2.0 },
+  { group: 'alloc', state: 'critical', metric: 'alloc.rate.bytes_per_s', value: 120_000_000, normal: 50_000_000, unit: 'bytes_per_s', vs_normal: 2.4 },
+  { group: 'endpoint', state: 'ok', metric: 'endpoint.latency.us', value: 45_000, normal: 40_000, unit: 'us', vs_normal: 1.13 },
+];
+
+const CHART_BY_GROUP = {
+  cpu: 'cpu_throttle',
+  heap: 'heap_used',
+  gc: 'gc_pause',
+  metaspace: 'metaspace_used',
+  codecache: 'codecache_used',
+  nmt: 'nmt',
+  container: 'container_memory',
+  threads: 'thread_count',
+  locks: 'locks',
+  vt: 'vt_pinned',
+  safepoint: 'safepoints',
+  jit: 'jit_queue',
+  classes: 'classes_loaded',
+  socket: 'socket_read',
+  file: 'file_read',
+  exceptions: 'exceptions',
+  alloc: 'alloc_rate',
+  endpoint: 'endpoint_latency',
+};
+
+function seriesPoints(anchor, base, amp, n = 30) {
+  const step = 30_000;
+  const start = anchor - 900_000;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const t = start + i * step;
+    const v = base + Math.sin(i / 4) * amp + (i > 24 ? amp * 0.4 : 0);
+    out.push([t, Math.max(0, Math.round(v * 1000) / 1000)]);
+  }
+  return out;
+}
 
 export function createAnalyzerHandler({
   anchor = Number(process.env.DUMMY_ANCHOR_MS || Date.now()),
@@ -25,48 +79,141 @@ export function createAnalyzerHandler({
   }
 
   function incidents() {
+    const cpuId = incidentId('cpu_throttling', 0);
+    const poolId = incidentId('pool_saturation', 1);
+    const pauseId = incidentId('long_pause', 2);
+    const heapId = incidentId('heap_near_full', 3);
     return {
       incidents: [
         {
-          id: incidentId('alloc_spike', 0),
-          type: 'alloc_spike',
-          group: 'alloc',
+          id: cpuId,
+          type: 'cpu_throttling',
+          group: 'cpu',
           level: 'critical',
           status: 'open',
-          t0: new Date(anchor - 60_000).toISOString(),
-          felt: 'Allocation rate jumped',
-          confidence: 'high',
-          todo: ['Check allocator hot path', 'Review recent deploy'],
-          where: [{ frame: 'com.acme.OrdersService.handle', pct: 42, kind: 'Your code' }],
+          t0: new Date(anchor - 90_000).toISOString(),
+          t1: null,
+          headline: 'Container CPU throttled hard for several windows',
+          felt: 'Requests stalled while the cgroup quota burned',
+          confidence: 'strong',
+          how_bad: {
+            headline: 'Throttled periods at 42% vs a normal 8%',
+            score: 92,
+            evidence: {
+              worst: { value: 55, unit: 'pct', at: new Date(anchor - 45_000).toISOString(), band: { warning: 20, critical: 40 } },
+              latest: { value: 42, unit: 'pct' },
+            },
+          },
+          who: { name: 'orders-worker pool', share_pct: 61 },
+          together: { related: [poolId], groups: [{ group: 'threads', vs_normal: 2.75 }, { group: 'alloc', vs_normal: 2.4 }] },
+          where: [{ frame: 'com.acme.OrdersService.handle', share_pct: 42 }],
+          todo: ['Raise CPU limit or cut hot path', 'Check recent deploy'],
+          questions: {
+            developer: ['Why is CPU throttling open?', 'Which threads burn the quota?'],
+            expert: ['Is the throttle band set correctly for this profile?'],
+          },
         },
         {
-          id: incidentId('long_pause', 1),
+          id: poolId,
+          type: 'pool_saturation',
+          group: 'threads',
+          level: 'critical',
+          status: 'open',
+          t0: new Date(anchor - 75_000).toISOString(),
+          t1: null,
+          headline: 'Worker pool saturated; queues backed up',
+          felt: 'Thread pool at capacity',
+          confidence: 'strong',
+          how_bad: {
+            headline: 'Live threads 220 vs normal 80',
+            score: 88,
+            evidence: {
+              worst: { value: 240, unit: 'count', at: new Date(anchor - 30_000).toISOString() },
+              latest: { value: 220, unit: 'count' },
+            },
+          },
+          who: { name: 'http-worker', share_pct: 48 },
+          together: { related: [cpuId], groups: [{ group: 'cpu', vs_normal: 5.25 }] },
+          where: [{ frame: 'com.acme.db.Pool.acquire', share_pct: 31 }],
+          todo: ['Increase pool size or shed load'],
+          questions: {
+            developer: ['Which pool is saturated?', 'Are callers blocking on I/O?'],
+            expert: ['Compare with prior peak for this JVM'],
+          },
+        },
+        {
+          id: pauseId,
           type: 'long_pause',
           group: 'gc',
           level: 'warning',
           status: 'closed',
-          t0: new Date(anchor - 120_000).toISOString(),
-          t1: new Date(anchor - 90_000).toISOString(),
+          t0: new Date(anchor - 180_000).toISOString(),
+          t1: new Date(anchor - 150_000).toISOString(),
+          headline: 'One GC pause blew the budget',
           felt: 'GC pause over budget',
           confidence: 'medium',
+          how_bad: {
+            headline: 'Pause peaked at 180 ms',
+            score: 64,
+            evidence: {
+              worst: { value: 180_000, unit: 'us', at: new Date(anchor - 165_000).toISOString() },
+              latest: { value: 12_000, unit: 'us' },
+            },
+          },
+          who: { name: 'G1 Young', share_pct: 70 },
+          together: { related: [heapId], groups: [{ group: 'heap', vs_normal: 1.5 }] },
+          where: [{ frame: 'org.eclipse.jetty.server.HttpConnection', share_pct: 18 }],
           todo: ['Tune pause goal'],
-          where: [{ frame: 'org.eclipse.jetty.server.HttpConnection', pct: 18, kind: 'JDK' }],
+          questions: {
+            developer: ['What caused the long pause?'],
+            expert: ['Was humongous allocation involved?'],
+          },
+        },
+        {
+          id: heapId,
+          type: 'heap_near_full',
+          group: 'heap',
+          level: 'warning',
+          status: 'closed',
+          t0: new Date(anchor - 240_000).toISOString(),
+          t1: new Date(anchor - 200_000).toISOString(),
+          headline: 'Old gen climbed near the heap limit',
+          felt: 'Heap pressure before the pause',
+          confidence: 'medium',
+          how_bad: {
+            headline: 'Heap used 1.8 GiB vs normal 1.2 GiB',
+            score: 70,
+            evidence: {
+              worst: { value: 1_900_000_000, unit: 'bytes', at: new Date(anchor - 210_000).toISOString() },
+              latest: { value: 1_100_000_000, unit: 'bytes' },
+            },
+          },
+          who: { name: 'old generation', share_pct: 80 },
+          together: { related: [pauseId], groups: [{ group: 'gc', vs_normal: 4.5 }] },
+          where: [{ frame: 'com.acme.OrdersService.handle', share_pct: 28 }],
+          todo: ['Check retention in caches'],
+          questions: {
+            developer: ['What retained the old gen?'],
+            expert: ['Estimate time to limit from the trend'],
+          },
         },
       ],
     };
   }
 
   function report() {
+    const list = incidents().incidents;
+    const groups = GROUPS.map((g) => {
+      const open = list.filter((i) => i.group === g.group && i.status === 'open').map((i) => i.id);
+      return { ...g, open_incidents: open, stat: 'avg' };
+    });
     return {
-      window: 'last 15m',
-      groups: [
-        { id: 'alloc', name: 'Allocation', group: 'alloc', state: 'critical', vs_normal: 2.4, value: 120, normal: 50, metric: 'B/s', incident_count: 1, kpi: '2.4× normal' },
-        { id: 'gc', name: 'GC', group: 'gc', state: 'warning', vs_normal: 1.6, value: 80, normal: 50, metric: 'ms', incident_count: 1, kpi: '1.6× normal' },
-        { id: 'threads', name: 'Threads', group: 'threads', state: 'ok', vs_normal: 1.0, value: 52, normal: 50, metric: 'count', incident_count: 0, kpi: 'live 52' },
-        { id: 'cpu', name: 'CPU', group: 'cpu', state: 'ok', vs_normal: 1.1, value: 44, normal: 40, metric: '%', incident_count: 0 },
-        { id: 'heap', name: 'Heap', group: 'heap', state: 'ok', vs_normal: 1.0, value: 512, normal: 500, metric: 'MiB', incident_count: 0 },
-        { id: 'nmt', name: 'NMT', group: 'nmt', state: 'unavailable', reason: 'NMT off', incident_count: 0 },
-      ],
+      window: {
+        from: new Date(anchor - 900_000).toISOString(),
+        to: new Date(anchor).toISOString(),
+      },
+      jdk: 21,
+      groups,
     };
   }
 
@@ -74,6 +221,58 @@ export function createAnalyzerHandler({
     if (!staleAfterS || !staleGroup) return false;
     if ((now() - boot) / 1000 <= staleAfterS) return false;
     return String(haystack || '').includes(staleGroup);
+  }
+
+  function chartBody(id) {
+    const group = Object.entries(CHART_BY_GROUP).find(([, cid]) => cid === id)?.[0]
+      || GROUPS.find((g) => id.includes(g.group))?.group
+      || 'alloc';
+    const g = GROUPS.find((x) => x.group === group) || GROUPS.find((x) => x.group === 'alloc');
+    const isBytes = (g.unit || '').includes('bytes');
+    const base = g.value == null ? 0 : g.value;
+    const amp = base * 0.15 || 1;
+    const points = seriesPoints(anchor, base, amp);
+    return {
+      window: report().window,
+      summary: `${g.group} ${base}`,
+      metric: g.metric,
+      unit: g.unit,
+      value: g.value,
+      stat: 'avg',
+      series: [{ metric: g.metric, unit: g.unit, points }],
+      trend: isBytes
+        ? { slope_per_h: base * 0.1, unit: g.unit, significant: true, line: points.slice(-8) }
+        : null,
+    };
+  }
+
+  function queryBody(u) {
+    const metric = u.searchParams.get('metric') || '';
+    const group = u.searchParams.get('group') || '';
+    const g = GROUPS.find((x) => x.group === group)
+      || GROUPS.find((x) => metric && x.metric === metric)
+      || GROUPS.find((x) => metric && metric.includes(x.group))
+      || GROUPS[0];
+    const points = seriesPoints(anchor, g.value || 10, (g.value || 10) * 0.1).map(([t, v]) => ({ t, v }));
+    if (g.group === 'endpoint' || metric.includes('endpoint')) {
+      return {
+        metric: g.metric,
+        unit: g.unit,
+        stat: 'avg',
+        rows: [
+          { key: 'POST /orders', value: 52_000, share_pct: 40 },
+          { key: 'GET /health', value: 1_200, share_pct: 5 },
+          { key: 'GET /catalog', value: 28_000, share_pct: 22 },
+        ],
+      };
+    }
+    return {
+      metric: g.metric,
+      unit: g.unit,
+      stat: 'avg',
+      value: g.value,
+      points,
+    };
   }
 
   return function handler(req, res) {
@@ -101,11 +300,16 @@ export function createAnalyzerHandler({
     if (u.pathname.endsWith('/report')) return json(res, 200, report());
     if (u.pathname.endsWith('/timeline')) {
       return json(res, 200, {
-        window: { from: new Date(anchor - 900_000).toISOString(), to: new Date(anchor).toISOString() },
-        lanes: [
-          { group: 'alloc', state: 'critical', segments: [{ from: new Date(anchor - 60_000).toISOString(), to: new Date(anchor).toISOString(), state: 'critical' }] },
-          { group: 'gc', state: 'warning', segments: [{ from: new Date(anchor - 120_000).toISOString(), to: new Date(anchor - 90_000).toISOString(), state: 'warning' }] },
-        ],
+        window: report().window,
+        lanes: GROUPS.filter((g) => g.state !== 'ok' && g.state !== 'unavailable').map((g) => ({
+          group: g.group,
+          state: g.state,
+          segments: [{
+            from: new Date(anchor - 120_000).toISOString(),
+            to: new Date(anchor).toISOString(),
+            state: g.state,
+          }],
+        })),
         incidents: incidents().incidents,
       });
     }
@@ -117,39 +321,28 @@ export function createAnalyzerHandler({
     if (u.pathname.endsWith('/incidents')) return json(res, 200, incidents());
     if (u.pathname.endsWith('/charts')) {
       return json(res, 200, {
-        charts: [
-          { id: 'alloc_rate', title: 'Allocation rate', group: 'alloc', jfr_source: 'ObjectAllocationSample' },
-          { id: 'thread_count', title: 'Thread count', group: 'threads' },
-          { id: 'nmt', title: 'NMT', group: 'nmt', unavailable: true, reason: 'NMT off' },
-        ],
+        charts: GROUPS.map((g) => ({
+          id: CHART_BY_GROUP[g.group],
+          title: g.group,
+          group: g.group,
+          availability: g.state === 'unavailable' ? 'nmt_off' : 'available',
+          views: [{ id: 'time', title: 'Over time' }],
+        })),
       });
     }
     if (u.pathname.includes('/charts/')) {
       const id = u.pathname.split('/').pop();
-      if (isStaleMatch(id)) {
-        return json(res, 503, { error: 'stale', message: 'simulated stale' });
-      }
-      const isBytes = id.includes('alloc') || id.includes('heap');
-      return json(res, 200, {
-        summary: isBytes ? 'Allocation 120 MiB/s' : 'Threads live 52',
-        series: [{ name: id, latest: isBytes ? 120 : 52, min: 40, max: 130, normal: 50 }],
-        trend: isBytes ? { slope: 12, unit: 'bytes/h' } : null,
-        value: isBytes ? 120 : 52,
-        unit: isBytes ? 'MiB/s' : 'count',
-      });
+      if (isStaleMatch(id)) return json(res, 503, { error: 'stale', message: 'simulated stale' });
+      return json(res, 200, chartBody(id));
     }
-    if (u.pathname.endsWith('/query') || u.pathname.includes('/query?') || u.pathname.includes('/query')) {
-      const group = u.searchParams.get('group') || u.searchParams.get('metric') || u.searchParams.get('chart') || '';
-      if (isStaleMatch(group) || isStaleMatch(u.search)) {
-        return json(res, 503, { error: 'stale', message: 'simulated stale' });
-      }
-      return json(res, 200, { rows: [], group });
+    if (u.pathname.includes('/query')) {
+      const hay = `${u.searchParams.get('group') || ''} ${u.searchParams.get('metric') || ''} ${u.search}`;
+      if (isStaleMatch(hay)) return json(res, 503, { error: 'stale', message: 'simulated stale' });
+      return json(res, 200, queryBody(u));
     }
     if (u.pathname.includes('/flame/')) {
       const kind = u.pathname.split('/').pop();
-      if (isStaleMatch(kind)) {
-        return json(res, 503, { error: 'stale', message: 'simulated stale' });
-      }
+      if (isStaleMatch(kind)) return json(res, 503, { error: 'stale', message: 'simulated stale' });
       return json(res, 200, {
         total: 1000,
         tree: ['root', 1000, [['com.acme.OrdersService', 400, [], '', 'com.acme.OrdersService'], ['java.lang.Thread', 200, [], '', 'java.lang.Thread']], '', 'root'],
@@ -158,26 +351,27 @@ export function createAnalyzerHandler({
     if (u.pathname.endsWith('/frames')) {
       return json(res, 200, {
         frames: [
-          { frame: 'com.acme.OrdersService.handle', pct: 42, kind: 'Your code' },
-          { frame: 'com.acme.OrdersService.validate', pct: 11, kind: 'Your code' },
-          { frame: 'java.util.HashMap.put', pct: 9, kind: 'JDK' },
-          { frame: 'jdk.internal.misc.Unsafe', pct: 7, kind: 'JDK' },
-          { frame: 'org.eclipse.jetty.server.HttpConnection', pct: 6, kind: 'JDK' },
-          { frame: '[native]', pct: 5, kind: 'Native' },
-          { frame: 'com.acme.db.Pool.acquire', pct: 4, kind: 'Your code' },
-          { frame: 'io.netty.buffer.PooledByteBufAllocator', pct: 3, kind: 'JDK' },
-          { frame: 'com.acme.metrics.Timer', pct: 2, kind: 'Your code' },
-          { frame: 'sun.nio.ch.IOUtil', pct: 1, kind: 'JDK' },
+          { frame: 'com.acme.OrdersService.handle', pct: 42, kind: 'Your code', share_pct: 42 },
+          { frame: 'com.acme.OrdersService.validate', pct: 11, kind: 'Your code', share_pct: 11 },
+          { frame: 'java.util.HashMap.put', pct: 9, kind: 'JDK', share_pct: 9 },
+          { frame: 'jdk.internal.misc.Unsafe', pct: 7, kind: 'JDK', share_pct: 7 },
+          { frame: 'org.eclipse.jetty.server.HttpConnection', pct: 6, kind: 'JDK', share_pct: 6 },
+          { frame: '[native]', pct: 5, kind: 'Native', share_pct: 5 },
+          { frame: 'com.acme.db.Pool.acquire', pct: 4, kind: 'Your code', share_pct: 4 },
+          { frame: 'io.netty.buffer.PooledByteBufAllocator', pct: 3, kind: 'JDK', share_pct: 3 },
+          { frame: 'com.acme.metrics.Timer', pct: 2, kind: 'Your code', share_pct: 2 },
+          { frame: 'sun.nio.ch.IOUtil', pct: 1, kind: 'JDK', share_pct: 1 },
         ],
       });
     }
     if (u.pathname.endsWith('/tools') || u.pathname === '/v2/tools') {
       return json(res, 200, { tools: [{ name: 'get_jvm_info', description: 'JVM info' }] });
     }
-    if (u.pathname.endsWith('/questions/starters') || u.pathname.includes('/tools/get_jvm_info')) {
-      return json(res, 200, u.pathname.includes('starters')
-        ? { developer: ['What is the worst incident?'], expert: ['Explain the GC pause'] }
-        : { jdk: 21, gc: 'G1' });
+    if (u.pathname.includes('/tools/get_jvm_info')) {
+      return json(res, 200, { jdk: 21, gc: { old: 'G1Old', young: 'G1Young' }, profile: 'prod' });
+    }
+    if (u.pathname.endsWith('/questions/starters') || u.pathname.includes('/starters')) {
+      return json(res, 200, { developer: ['What is the worst incident?'], expert: ['Explain the GC pause'] });
     }
     if (u.pathname.includes('/stream')) {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'access-control-allow-origin': '*', 'cache-control': 'no-cache' });
