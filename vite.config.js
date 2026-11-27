@@ -68,7 +68,7 @@ export default defineConfig(({ mode }) => {
     test: {
       environment: 'jsdom',
       setupFiles: ['src/test/setup.js'],
-      include: ['src/**/*.test.{js,jsx}', 'scripts/**/*.test.js'],
+      include: ['src/**/*.test.{js,jsx}', 'scripts/**/*.test.js', 'mocks/**/*.test.js'],
     },
   };
 });
