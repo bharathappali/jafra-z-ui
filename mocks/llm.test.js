@@ -1,7 +1,17 @@
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { listenLaya, listenJafraz } from './llm.mjs';
 
-describe('mock Laya + Jafra Z', () => {
+async function readSse(res) {
+  const text = await res.text();
+  const events = [];
+  for (const line of text.split('\n')) {
+    if (!line.startsWith('data: ') || line === 'data: [DONE]') continue;
+    events.push(JSON.parse(line.slice(6)));
+  }
+  return { text, events };
+}
+
+describe('mock Laya + Jafra Z tool loop', () => {
   let laya;
   let jafraz;
 
@@ -26,22 +36,38 @@ describe('mock Laya + Jafra Z', () => {
     expect(await res.json()).toEqual({ status: 'ok' });
   });
 
-  it('streams chat completions with newlines preserved in delta.content', async () => {
+  it('first completion ends at tool_calls without an answer', async () => {
     const res = await fetch(`${jafraz.baseUrl}/v1/chat/completions`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'hi' }] }),
     });
     expect(res.status).toBe(200);
-    const text = await res.text();
-    const contents = [];
-    for (const line of text.split('\n')) {
-      if (!line.startsWith('data: ') || line === 'data: [DONE]') continue;
-      const payload = JSON.parse(line.slice(6));
-      const c = payload.choices?.[0]?.delta?.content;
-      if (typeof c === 'string' && c.length) contents.push(c);
-    }
+    const { events } = await readSse(res);
+    const finish = events.find((e) => e.choices?.[0]?.finish_reason);
+    expect(finish.choices[0].finish_reason).toBe('tool_calls');
+    const contents = events.map((e) => e.choices?.[0]?.delta?.content).filter(Boolean);
+    expect(contents).toEqual([]);
+    expect(events.some((e) => e.choices?.[0]?.delta?.tool_calls)).toBe(true);
+  });
+
+  it('follow-up with tool result streams answer and keeps newlines', async () => {
+    const res = await fetch(`${jafraz.baseUrl}/v1/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        messages: [
+          { role: 'user', content: 'hi' },
+          { role: 'assistant', tool_calls: [{ id: 'call_1', function: { name: 'get_jvm_info' } }] },
+          { role: 'tool', tool_call_id: 'call_1', content: '{"jdk":21}' },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const { events } = await readSse(res);
+    const contents = events.map((e) => e.choices?.[0]?.delta?.content).filter((c) => typeof c === 'string' && c.length);
     expect(contents.some((c) => c.includes('\n'))).toBe(true);
     expect(contents.join('')).toContain('## Summary\n\n- Allocation');
+    expect(events.some((e) => e.choices?.[0]?.finish_reason === 'stop')).toBe(true);
   });
 });

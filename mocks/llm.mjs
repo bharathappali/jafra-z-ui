@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Dev-only Laya (default 8800) and Jafra Z (default 8801) stubs.
- * SSE answers keep newlines (split on line boundaries, not fixed byte chunks).
+ * First chat completion ends at tool_calls; answer streams on the follow-up with tool results.
+ * SSE answers keep newlines (split on line boundaries).
  */
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +36,16 @@ export function createLayaHandler() {
   };
 }
 
+function hasToolResult(body) {
+  try {
+    const parsed = JSON.parse(body || '{}');
+    const msgs = parsed.messages || [];
+    return msgs.some((m) => m.role === 'tool' || m.tool_call_id || (Array.isArray(m.content) && m.content.some?.((c) => c.type === 'tool_result')));
+  } catch {
+    return /"role"\s*:\s*"tool"|tool_call_id|tool_result/.test(body || '');
+  }
+}
+
 export function createJafrazHandler({ toolDelayMs = Number(process.env.TOOL_DELAY_MS || 200) } = {}) {
   function cors(res) {
     res.setHeader('access-control-allow-origin', '*');
@@ -57,19 +68,20 @@ export function createJafrazHandler({ toolDelayMs = Number(process.env.TOOL_DELA
     if (req.method === 'OPTIONS') { cors(res); res.writeHead(204); return res.end(); }
     if (req.url === '/health' || req.url?.startsWith('/health')) return json(res, 200, { status: 'ok' });
     if ((req.url === '/v1/chat/completions' || req.url?.startsWith('/v1/chat/completions')) && req.method === 'POST') {
-      await readBody(req);
+      const raw = await readBody(req);
       cors(res);
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
-      const chunks = [
-        { choices: [{ delta: { reasoning_content: 'Checking the incident window.\n' } }] },
-        { choices: [{ delta: { content: '' }, finish_reason: null }] },
-        { choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'get_jvm_info', arguments: '{}' } }] } }] },
-        { choices: [{ delta: {}, finish_reason: 'tool_calls' }] },
-      ];
-      for (const c of chunks) {
-        res.write(`data: ${JSON.stringify(c)}\n\n`);
+
+      if (!hasToolResult(raw)) {
         await new Promise((r) => setTimeout(r, toolDelayMs));
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: 'Checking the incident window.\n' } }] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [{ index: 0, id: 'call_1', function: { name: 'get_jvm_info', arguments: '{}' } }] } }] })}\n\n`);
+        res.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] })}\n\n`);
+        res.write('data: [DONE]\n\n');
+        return res.end();
       }
+
+      await new Promise((r) => setTimeout(r, toolDelayMs));
       const answer = '## Summary\n\n- Allocation is elevated\n- GC pause was brief\n\nNext: inspect the top frame.';
       for (const part of answer.split(/(?<=\n)/)) {
         res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
