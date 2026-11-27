@@ -20,7 +20,7 @@ export function ServiceChips() {
               onClick={() => setSettingsOpen(true, svc.id)}
             >
               <StatusDot
-                status={st.state === 'healthy' ? 'success' : st.state === 'unhealthy' ? 'error' : st.state === 'checking' ? 'warning' : 'neutral'}
+                variant={st.state === 'healthy' ? 'success' : st.state === 'unhealthy' ? 'error' : st.state === 'checking' ? 'warning' : 'neutral'}
                 label={word}
               />
               <span className="jz-chip-label">{svc.label}</span>

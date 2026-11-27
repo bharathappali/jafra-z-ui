@@ -38,14 +38,18 @@ export function ViewSwitcher() {
             queueMicrotask(() => document.querySelector('#jz-content h1')?.focus());
           }}
         >
-          <DropdownMenuRadioItem value="incidents" icon={<GridIcon />}>
-            Incidents
-            <span className="jz-muted jz-small">What went wrong and why</span>
-          </DropdownMenuRadioItem>
-          <DropdownMenuRadioItem value="charts" icon={<ChartIcon />}>
-            Charts
-            <span className="jz-muted jz-small">Every JFR view, one at a time</span>
-          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
+            value="incidents"
+            label="Incidents"
+            description="What went wrong and why"
+            icon={<GridIcon style={{ width: 20, height: 20 }} />}
+          />
+          <DropdownMenuRadioItem
+            value="charts"
+            label="Charts"
+            description="Every JFR view, one at a time"
+            icon={<ChartIcon style={{ width: 20, height: 20 }} />}
+          />
         </DropdownMenuRadioGroup>
       </DropdownMenu>
     </div>

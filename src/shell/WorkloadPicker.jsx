@@ -32,8 +32,8 @@ export function WorkloadPicker({ mobile = false }) {
       <TextInput
         label="Search workloads"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
-        autoFocus
+        onChange={(value) => setQ(value)}
+        hasAutoFocus
       />
       <ul className="jz-wl-list" role="listbox" aria-label="Workloads">
         {rows.map((row) => (
@@ -79,21 +79,31 @@ export function WorkloadPicker({ mobile = false }) {
               </div>
               {j ? (
                 <div className="jz-ident-title">
-                  <StatusDot status={j.st === 'live' ? 'success' : j.st === 'stale' ? 'warning' : 'neutral'} label={j.st} />
-                  <span className="jz-num">{startClock(j.start)}Z</span>
+                  <StatusDot variant={j.st === 'live' ? 'success' : j.st === 'stale' ? 'warning' : 'neutral'} label={j.st} />
+                  <span className="jz-num jz-ident-start">{startClock(j.start)}Z</span>
                   {j.profile ? <span className="jz-tag">{j.profile}</span> : null}
-                  <span className="jz-tag">G1 · JDK {j.jdk}</span>
+                  <span className="jz-tag jz-ident-gc">
+                    {s.info?.gc?.old || s.info?.gc?.young || s.info?.gc || 'GC'} · JDK {j.jdk}
+                  </span>
                 </div>
               ) : null}
             </div>
             {j && !mobile ? (
               <div className="jz-ident-fields">
-                <div className="jz-ident-field">
-                  <span className="jz-muted jz-small">Pod</span>
-                  <span className="jz-num" title={j.pod}>{j.pod}</span>
+                <div className="jz-ident-field jz-ident-field--wide">
+                  <span className="jz-ident-field-label">Namespace</span>
+                  <span className="jz-num" title={j.ns}>{j.ns}</span>
                 </div>
                 <div className="jz-ident-field">
-                  <span className="jz-muted jz-small">JVM · started</span>
+                  <span className="jz-ident-field-label">Pod</span>
+                  <span className="jz-num" title={j.pod}>{j.pod}</span>
+                </div>
+                <div className="jz-ident-field jz-ident-field--wide">
+                  <span className="jz-ident-field-label">Container</span>
+                  <span className="jz-num" title={j.container}>{j.container}</span>
+                </div>
+                <div className="jz-ident-field">
+                  <span className="jz-ident-field-label">JVM · started</span>
                   <span className="jz-num">{new Date(j.start).toISOString().slice(11, 19)}Z · JDK {j.jdk}</span>
                 </div>
               </div>
