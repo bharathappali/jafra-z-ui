@@ -8,13 +8,15 @@ Port plan and rules: [`docs/astryx-port/PLAN.md`](docs/astryx-port/PLAN.md), [`R
 
 ```bash
 npm install
-npm run mocks          # do_not_commit/mocks on 8799 / 8800 / 8801 (gitignored sources)
+npm run mocks          # committed mocks/ on 8799 / 8800 / 8801
 # in another shell:
 VITE_ANALYZER_URL=http://127.0.0.1:8799 \
 VITE_LAYA_URL=http://127.0.0.1:8800 \
 VITE_JAFRAZ_URL=http://127.0.0.1:8801 \
 npm run dev
 ```
+
+Or one shot: `npm run dev:mock` (mocks + Vite). See [`mocks/README.md`](mocks/README.md).
 
 Open http://127.0.0.1:5173/. Settings (gear) configures Analyzer / Laya / Jafra Z. Same-origin dev proxy is available in Settings during `npm run dev`.
 
@@ -28,7 +30,8 @@ Legacy single-process stub: `node do_not_commit/dummy-api/server.mjs` (port **87
 | `npm run build` / `preview` | Production build |
 | `npm test` | Vitest (jsdom) |
 | `npm run theme` | `astryx theme build` → `src/theme/generated/` |
-| `npm run mocks` | Start Phase 10 mocks |
+| `npm run mocks` | Start committed `mocks/` (8799 / 8800 / 8801) |
+| `npm run dev:mock` | Mocks + Vite with `VITE_*` set |
 | `npm run shots` | Playwright screenshots → `do_not_commit/shots/` |
 | `npm run axe` | axe WCAG 2.2 AA against the running app |
 | `npm run check-pins` | Fail on non-exact Astryx/React/ECharts ranges |

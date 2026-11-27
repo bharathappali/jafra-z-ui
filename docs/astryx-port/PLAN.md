@@ -10,7 +10,7 @@ Pin `@astryxdesign/*` at **0.7.17** exact until a dedicated upgrade task.
 ## Locked decisions (Stark)
 
 - **No sidebar.** Page switch via top layout switcher only (Phase 5).
-- **Mocks:** under `do_not_commit/mocks/` (gitignored). Phase 10 commits only wiring (`package.json`, `scripts/*`, docs) — not mock sources. Ports **8799 / 8800 / 8801**. Existing `do_not_commit/dummy-api/` (8787) remains the older single-process stub.
+- **Mocks:** under committed `mocks/` (ports **8799 / 8800 / 8801**). `npm run mocks` / `npm run dev:mock`. Existing `do_not_commit/dummy-api/` (8787) remains the older single-process stub.
 - **Evidence “tabs” (7.22):** Astryx **SegmentedControl** (not TabList). Record in `ASTRYX-GAPS.md` that TabList is nav + `aria-current`, not ARIA tabs.
 
 ## Protected modules (unchanged unless a task says otherwise)
@@ -54,7 +54,7 @@ No `jafra-astryx-shots/` in this repo. Use `do_not_commit/mockup/reference-shots
 | `#app` root | `#root` |
 | Google Fonts in `index.html` | `@fontsource/*` in `main.jsx` |
 | — | `src/theme/jafraTheme.ts` → `src/theme/generated/*` |
-| `do_not_commit/dummy-api/` | keep; new port mocks in `do_not_commit/mocks/` |
+| `do_not_commit/dummy-api/` | keep; port mocks in committed `mocks/` |
 
 ## QUESTION markers
 
@@ -487,22 +487,17 @@ Harness (`src/kusma/harness.js`) unchanged. Laya routes; Jafra Z answers.
 
 ---
 
-## Phase 10 · Mock backend (gitignored sources)
+## Phase 10 · Mock backend (committed `mocks/`)
 
 ### Placement (locked)
-- Sources: `do_not_commit/mocks/analyzer.mjs`, `do_not_commit/mocks/llm.mjs` (+ local tests there).
-- **Committed:** `package.json` (`npm run mocks`), `scripts/run-mocks.mjs` (or similar) that launches them on 8799/8800/8801 and prints `VITE_*` line; docs.
-- Do **not** `git add do_not_commit/**`.
+- Sources: `mocks/analyzer.mjs`, `mocks/llm.mjs` (+ `mocks/*.test.js`).
+- Wiring: `package.json` (`npm run mocks`, `npm run dev:mock`), `scripts/run-mocks.mjs`, `scripts/dev-mock.mjs`, `scripts/check-mocks-bundle.test.js`, `mocks/README.md`.
+- Do **not** `git add do_not_commit/**`. Do not `import` from `mocks/` under `src/`.
 
-### Tasks 10.1–10.10 (adjusted commits)
-- 10.1–10.8: implement under `do_not_commit/mocks/` (local only). Hand-over notes “Stark: no git add for mock sources”. Optional commit of wiring only when scripts exist.
-- 10.2 stable incident ids (anchor at boot).
-- 10.3–10.5 normals, threads, trend units.
-- 10.6 stale simulation.
-- 10.7 frames fixture.
-- 10.8 Laya + Jafra Z SSE (keep newlines).
-- 10.9 `npm run mocks` — **commit** `package.json` (+ launcher script).
-- 10.10 keep mocks out of bundle — **commit** `vite.config.js` / build test.
+### Tasks 10.1–10.10
+- 10.1–10.8: analyzer + Laya/Jafra Z stubs under `mocks/` (stable ids, normals, threads, trend, stale via `STALE_AFTER_S` / `STALE_GROUP`, frames, SSE newlines).
+- 10.9 `npm run mocks` / `dev:mock`.
+- 10.10 keep mocks out of bundle — `scripts/check-mocks-bundle.test.js`.
 
 ---
 

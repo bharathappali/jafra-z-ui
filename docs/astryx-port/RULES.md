@@ -54,4 +54,4 @@ Keep the Jafra look: pastels periwinkle `#9FA1FF`, pink `#F9B2D7`, butter `#FFF0
 
 ## Mocks
 
-Mock servers live under `do_not_commit/mocks/` (gitignored). Do not `git add` paths under `do_not_commit/`. Commit only wiring scripts and docs that invoke them.
+Mock servers live under committed `mocks/` (ports **8799 / 8800 / 8801**). Run with `npm run mocks` or `npm run dev:mock`. Do not `import` from `mocks/` under `src/`. Do not `git add` paths under `do_not_commit/`.
