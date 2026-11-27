@@ -2,7 +2,7 @@
 
 export function make(id, { className = 'icon', style } = {}) {
   return (
-    <svg className={className} style={style} aria-hidden="true" focusable="false">
+    <svg className={className} style={style} viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" focusable="false">
       <use href={`#i-${id}`} />
     </svg>
   );
