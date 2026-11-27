@@ -23,14 +23,15 @@ export function ChartsPage() {
   const [showTable, setShowTable] = useState(false);
 
   const selected = charts.find((c) => c.id === chartId) || charts[0];
-  const sections = useMemo(() => {
+  const selectorOptions = useMemo(() => {
     const by = {};
     for (const c of charts) {
       const g = c.group || 'other';
       (by[g] ||= []).push({ value: c.id, label: c.title || c.id, disabled: c.unavailable });
     }
     return GROUP_ORDER.filter((g) => by[g]).map((g) => ({
-      label: GROUP_LABEL[g] || g,
+      type: 'section',
+      title: GROUP_LABEL[g] || g,
       options: by[g],
     }));
   }, [charts]);
@@ -65,15 +66,15 @@ export function ChartsPage() {
       <Selector
         label="Chart"
         hasSearch
-        sections={sections}
+        options={selectorOptions}
         value={selected?.id}
-        onValueChange={setChartId}
+        onChange={setChartId}
       />
 
       {views.length > 1 ? (
-        <SegmentedControl value={view} onValueChange={setView} aria-label="Chart view">
+        <SegmentedControl value={view} onChange={setView} label="Chart view">
           {views.map((v) => (
-            <SegmentedControlItem key={v.id || v} value={v.id || v}>{v.label || v.id || v}</SegmentedControlItem>
+            <SegmentedControlItem key={v.id || v} value={v.id || v} label={v.label || v.id || v} />
           ))}
         </SegmentedControl>
       ) : null}
