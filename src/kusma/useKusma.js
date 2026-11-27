@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { jvmKey } from '../app/core.js';
+import { jvmKey, jvmRef } from '../app/core.js';
 import { useStore } from '../app/store.js';
 import { baseFor } from '../services/config.js';
 import { runKusma } from './harness.js';
@@ -79,6 +79,7 @@ export function useKusma() {
         persona: s.persona,
         previous: prevUser,
         lastAnswer,
+        jvm: jvmRef(s.selected),
         urls: {
           analyzer: baseFor('analyzer'),
           laya: baseFor('laya'),
