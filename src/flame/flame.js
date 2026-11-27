@@ -110,17 +110,21 @@ export function renderFlame(host, fl, o) {
   if (mEl) mEl.textContent = q ? `${Math.round(1000 * matchShare(fl.tree, q) / fl.total) / 10}% matched` : '';
   const cv = host.querySelector('canvas'); const wrap = host.querySelector('.fl-wrap'); const W = Math.max(200, wrap.clientWidth - 8); const dpr = globalThis.devicePixelRatio || 1;
   let depth = 0; (function dd(n, k) { depth = Math.max(depth, k); (n[2] || []).forEach((c) => dd(c, k + 1)); })(z, 0);
-  const rows = path.length + depth + 1; const H = rows * FLH + 2; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
+  const rows = path.length + depth + 1;
+  const wrapH = Math.max(wrap.clientHeight || 0, rows * FLH + 2);
+  const rowH = o.fill ? Math.min(28, Math.max(FLH, Math.floor((wrapH - 2) / Math.max(rows, 1)))) : FLH;
+  const H = o.fill ? Math.max(rows * rowH + 2, wrapH) : rows * FLH + 2;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = `${W}px`; cv.style.height = `${H}px`;
   cv.setAttribute('aria-label', `Flame graph of ${fl.total} ${o.unit || 'samples'}`);
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
   const dark = document.documentElement.dataset.theme === 'dark'; const ink = dark ? '#F2F2FF' : '#2A2B45'; const ci = dark ? 1 : 0;
   g.font = '11px "JetBrains Mono",ui-monospace,monospace'; g.textBaseline = 'middle'; const rects = [];
-  const Y = (k) => (st.flip ? k * FLH : H - 2 - (k + 1) * FLH);
+  const Y = (k) => (st.flip ? k * rowH : H - 2 - (k + 1) * rowH);
   const box = (x, k, w, n, p, dim) => {
     const y = Y(k); const cat = flCat(n); const hit = q && String(n[4] || n[0]).toLowerCase().includes(q);
     g.globalAlpha = dim || (q && !hit) ? 0.45 : 1; g.fillStyle = (hit ? FL_COL.hit : FL_COL[cat] || FL_COL.jdk)[ci];
-    g.beginPath(); const r = Math.min(4, w / 2); if (g.roundRect) g.roundRect(x + 0.5, y + 1, Math.max(w - 1, 0.5), FLH - 2, r); else g.rect(x + 0.5, y + 1, Math.max(w - 1, 0.5), FLH - 2); g.fill();
-    if (w > 34) { g.fillStyle = hit ? '#fff' : ink; let t = flName(n); const mx = w - 10; if (g.measureText(t).width > mx) { while (t.length > 1 && g.measureText(`${t}…`).width > mx) t = t.slice(0, -1); t += '…'; } g.fillText(t, x + 5, y + FLH / 2 + 0.5); }
+    g.beginPath(); const r = Math.min(4, w / 2); if (g.roundRect) g.roundRect(x + 0.5, y + 1, Math.max(w - 1, 0.5), rowH - 2, r); else g.rect(x + 0.5, y + 1, Math.max(w - 1, 0.5), rowH - 2); g.fill();
+    if (w > 34) { g.fillStyle = hit ? '#fff' : ink; let t = flName(n); const mx = w - 10; if (g.measureText(t).width > mx) { while (t.length > 1 && g.measureText(`${t}…`).width > mx) t = t.slice(0, -1); t += '…'; } g.fillText(t, x + 5, y + rowH / 2 + 0.5); }
     g.globalAlpha = 1; rects.push({ x, y, w, n, p, cat });
   };
   let a = fl.tree; box(0, 0, W, a, [], path.length > 0);

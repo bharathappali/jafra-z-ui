@@ -1,0 +1,12 @@
+/* Flame chrome on theme tokens (ported from v43). */
+.fl-wrap { flex: 1; min-height: 200px; overflow: auto; }
+.fl-c { display: block; outline: none; }
+.fl-c:focus-visible { outline: 2px solid var(--jz-focus, #6E70E8); outline-offset: 2px; }
+.fl-empty { display: flex; gap: 12px; align-items: center; padding: 24px; color: var(--color-text-secondary, #5C5E8F); }
+.fl-legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; margin-bottom: 8px; }
+.fl-take { margin: 0 0 8px; color: var(--color-text-secondary, #5C5E8F); }
+.fl-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.fl-crumbs { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.fl-search { display: inline-flex; align-items: center; gap: 4px; }
+.jz-flame-host { display: flex; flex-direction: column; flex: 1; min-height: 0; height: 100%; }
+.jz-evidence-body .jz-flame-host { min-height: 50vh; }
