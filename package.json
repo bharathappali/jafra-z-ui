@@ -5,13 +5,34 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "theme": "astryx theme build src/theme/jafraTheme.ts --out src/theme/generated/jafra.css",
+    "shots": "node scripts/shots.mjs",
+    "axe": "node scripts/axe.mjs",
+    "mocks": "node scripts/run-mocks.mjs",
+    "check-pins": "vitest run scripts/check-pins.test.js"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
+    "@stylexjs/stylex": "0.19.2",
     "echarts": "5.5.1",
-    "echarts-gl": "2.0.9"
+    "echarts-gl": "2.0.9",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
   },
   "devDependencies": {
-    "vite": "^6.3.5"
+    "@astryxdesign/cli": "0.7.17",
+    "@fontsource/quicksand": "5.2.6",
+    "@fontsource/varela-round": "5.2.5",
+    "@testing-library/react": "16.3.0",
+    "@vitejs/plugin-react": "4.5.2",
+    "axe-core": "4.10.3",
+    "jsdom": "26.1.0",
+    "playwright": "1.58.2",
+    "vite": "^6.3.5",
+    "vitest": "3.2.4"
   }
 }

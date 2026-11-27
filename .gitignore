@@ -4,3 +4,4 @@ do_not_commit/
 test-results/
 playwright-report/
 .vite/
+theme.template.ts
