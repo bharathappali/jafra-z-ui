@@ -40,16 +40,19 @@ export function KusmaPane() {
         <p className="jz-muted jz-small">
           {s.selected ? `${s.selected.ns}/${s.selected.pod}` : 'No JVM'}
         </p>
-        <IconButton aria-label="New chat" onClick={k.clear}><NewChatIcon /></IconButton>
-        <IconButton aria-label="Close KUSMA" onClick={() => setChatOpen(false)}><XIcon /></IconButton>
+        <IconButton label="New chat" icon={<NewChatIcon />} onClick={k.clear} />
+        <IconButton label="Close KUSMA" icon={<XIcon />} onClick={() => setChatOpen(false)} />
       </header>
 
       {blockers.length ? (
-        <Banner status="warning" title="KUSMA needs these services">
-          {blockers.map((b) => (
-            <Button key={b.id} variant="ghost" onClick={() => setSettingsOpen(true, b.id)}>{b.label}</Button>
+        <Banner
+          status="warning"
+          title="KUSMA needs these services"
+          description={blockers.map((b) => b.label || b.id).join(', ')}
+          endContent={blockers.map((b) => (
+            <Button key={b.id} variant="ghost" label={b.label} onClick={() => setSettingsOpen(true, b.id)} />
           ))}
-        </Banner>
+        />
       ) : null}
 
       <div className="jz-kusma-scroll" ref={scrollRef}>
@@ -59,9 +62,7 @@ export function KusmaPane() {
               <p className="jz-muted">Ask about this JVM’s incidents and charts.</p>
               <div className="jz-starters">
                 {starters.map((t) => (
-                  <Button key={t} variant="secondary" disabled={!!blockers.length} onClick={() => k.send(t)}>
-                    {t}
-                  </Button>
+                  <Button key={t} variant="secondary" label={t} isDisabled={!!blockers.length} onClick={() => k.send(t)} />
                 ))}
               </div>
             </div>
@@ -117,7 +118,7 @@ export function KusmaPane() {
       <div className="jz-sr-only" aria-live="polite">{k.status}</div>
 
       {k.error ? (
-        <Banner status="error" title="KUSMA could not answer">{String(k.error.message || k.error)}</Banner>
+        <Banner status="error" title="KUSMA could not answer" description={String(k.error.message || k.error)} />
       ) : null}
 
       {k.queue.length ? (
@@ -146,11 +147,11 @@ export function KusmaPane() {
         footerActions={(
           <SegmentedControl
             value={s.persona}
-            onValueChange={setPersona}
-            aria-label="Answer style"
+            onChange={setPersona}
+            label="Answer style"
           >
-            <SegmentedControlItem value="developer">Developer</SegmentedControlItem>
-            <SegmentedControlItem value="expert">JVM expert</SegmentedControlItem>
+            <SegmentedControlItem value="developer" label="Developer" />
+            <SegmentedControlItem value="expert" label="JVM expert" />
           </SegmentedControl>
         )}
       />

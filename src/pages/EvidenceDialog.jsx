@@ -70,7 +70,7 @@ export function EvidenceDialog({ open, onOpenChange, incident }) {
 
   return (
     <Dialog
-      open={open}
+      isOpen={open}
       onOpenChange={onOpenChange}
       variant="fullscreen"
       padding={0}
@@ -81,13 +81,11 @@ export function EvidenceDialog({ open, onOpenChange, incident }) {
         <header className="jz-evidence-header">
           <h2 id="jz-evidence-title">{title}</h2>
           <p className="jz-muted jz-small">{incident?.group}</p>
-          <IconButton ref={closeRef} aria-label="Close" onClick={() => onOpenChange(false)}>
-            <XIcon />
-          </IconButton>
+          <IconButton ref={closeRef} label="Close" icon={<XIcon />} onClick={() => onOpenChange(false)} />
         </header>
-        <SegmentedControl value={tab} onValueChange={setTab} aria-label="Evidence view">
-          <SegmentedControlItem value="frames">Frames</SegmentedControlItem>
-          <SegmentedControlItem value="flame">Flame</SegmentedControlItem>
+        <SegmentedControl value={tab} onChange={setTab} label="Evidence view">
+          <SegmentedControlItem value="frames" label="Frames" />
+          <SegmentedControlItem value="flame" label="Flame" />
         </SegmentedControl>
         <div className="jz-evidence-body">
           {tab === 'frames' ? (
@@ -96,7 +94,7 @@ export function EvidenceDialog({ open, onOpenChange, incident }) {
                 <li key={i} title={f.frame || f.name}>
                   <span className="jz-frame-name">{f.frame || f.name}</span>
                   <span className="jz-num">{f.pct != null ? `${f.pct}%` : ''}</span>
-                  <Badge>{f.kind || f.bucket || 'App'}</Badge>
+                  <Badge variant="neutral" label={f.kind || f.bucket || 'App'} />
                 </li>
               ))}
             </ol>

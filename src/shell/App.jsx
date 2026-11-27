@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Theme } from '@astryxdesign/core/theme';
 import { IconButton } from '@astryxdesign/core/IconButton';
-import { Tooltip } from '@astryxdesign/core/Tooltip';
+import { ErrorBoundary } from '../ui/ErrorBoundary.jsx';
 import { jafraTheme } from '../theme/generated/jafra.js';
 import {
   boot,
@@ -58,26 +58,27 @@ export function App() {
                 <span className="jz-divider" aria-hidden="true" />
                 <ServiceChips />
                 <span className="jz-divider" aria-hidden="true" />
-                <Tooltip content={dark ? 'Switch to light theme' : 'Switch to dark theme'} focusTrigger="always">
-                  <IconButton
-                    aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-                    onClick={() => setTheme(dark ? 'light' : 'dark')}
-                  >
-                    {dark ? <SunIcon /> : <MoonIcon />}
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+                  icon={dark ? <SunIcon /> : <MoonIcon />}
+                  onClick={() => setTheme(dark ? 'light' : 'dark')}
+                />
               </>
             ) : null}
-            <Tooltip content="Settings" focusTrigger="always">
-              <IconButton aria-label="Settings" onClick={() => setSettingsOpen(true)}>
-                <GearIcon />
-              </IconButton>
-            </Tooltip>
+            <IconButton
+              label="Settings"
+              icon={<GearIcon />}
+              onClick={() => setSettingsOpen(true)}
+            />
           </div>
         </header>
         {phone ? <WorkloadPicker mobile /> : null}
         <main id="jz-content" className="jz-main" tabIndex={-1}>
-          {s.page === 'charts' ? <ChartsPage /> : <IncidentsPage />}
+          {s.page === 'charts' ? (
+            <ErrorBoundary><ChartsPage /></ErrorBoundary>
+          ) : (
+            <ErrorBoundary><IncidentsPage /></ErrorBoundary>
+          )}
         </main>
         {s.chatOpen ? <KusmaPane /> : null}
         <SettingsDialog />
