@@ -10,9 +10,19 @@ describe('adaptForWidth', () => {
   it('thins labels on narrow charts', () => {
     const data = Array.from({ length: 20 }, (_, i) => `t${i}`);
     const opt = { xAxis: { type: 'category', data } };
-    const out = adaptForWidth(opt, 400);
+    const out = adaptForWidth(opt, 380);
     expect(out.xAxis.axisLabel.hideOverlap).toBe(true);
+    expect(out.xAxis.splitNumber).toBe(3);
     expect(out.xAxis.axisLabel.formatter(data[0], 0)).toBe('t0');
     expect(out.xAxis.axisLabel.formatter(data[1], 1)).toBe('');
+  });
+
+  it('keeps formatter functions without structuredClone', () => {
+    const custom = (v) => `•${v}`;
+    const opt = { xAxis: { type: 'category', data: ['a', 'b'], axisLabel: { formatter: custom } } };
+    const out = adaptForWidth(opt, 400);
+    expect(out.xAxis.axisLabel.formatter).toBe(custom);
+    expect(out.xAxis.axisLabel.formatter('x')).toBe('•x');
+    expect(opt.xAxis.axisLabel.formatter).toBe(custom);
   });
 });

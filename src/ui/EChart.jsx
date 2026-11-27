@@ -4,24 +4,32 @@ import { setOpt, updateOpt } from '../views/shared.js';
 
 export function adaptForWidth(option, width) {
   if (!option || width >= 520) return option;
-  const next = structuredClone(option);
-  const axes = [].concat(next.xAxis || []);
-  for (const ax of axes) {
-    if (!ax) continue;
-    ax.splitNumber = Math.min(ax.splitNumber || 4, 4);
-    ax.axisLabel = { ...(ax.axisLabel || {}), hideOverlap: true };
+  const splitNumber = width < 400 ? 3 : 4;
+  const axes = [].concat(option.xAxis || []);
+  const adaptedAxes = axes.map((ax) => {
+    if (!ax) return ax;
+    const prevFormatter = ax.axisLabel?.formatter;
+    const axisLabel = { ...(ax.axisLabel || {}), hideOverlap: true };
     const labels = ax.data;
     if (Array.isArray(labels) && labels.length > 8) {
       const step = Math.ceil(labels.length / 4);
-      const prev = ax.axisLabel.formatter;
-      ax.axisLabel.formatter = (v, i) => {
+      axisLabel.formatter = (v, i) => {
         if (typeof i === 'number' && i % step !== 0) return '';
-        return typeof prev === 'function' ? prev(v, i) : v;
+        return typeof prevFormatter === 'function' ? prevFormatter(v, i) : v;
       };
+    } else if (typeof prevFormatter === 'function') {
+      axisLabel.formatter = prevFormatter;
     }
-  }
-  if (Array.isArray(next.xAxis)) next.xAxis = axes;
-  else if (next.xAxis) next.xAxis = axes[0];
+    return {
+      ...ax,
+      splitNumber: Math.min(ax.splitNumber ?? splitNumber, splitNumber),
+      axisLabel,
+    };
+  });
+  const next = { ...option };
+  if (Array.isArray(option.xAxis)) next.xAxis = adaptedAxes;
+  else if (option.xAxis) next.xAxis = adaptedAxes[0];
+  else next.xAxis = adaptedAxes;
   return next;
 }
 
