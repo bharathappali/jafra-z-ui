@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
+vi.mock('./shell/WorkloadPicker.jsx', () => ({
+  WorkloadPicker: () => null,
+}));
+
 vi.mock('./app/store.js', async (orig) => {
   const mod = await orig();
   return {

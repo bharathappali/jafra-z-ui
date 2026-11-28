@@ -46,12 +46,13 @@ export function App() {
             <button
               type="button"
               className={`jz-kusma-pill${s.chatOpen ? ' is-open' : ''}`}
+              aria-label="Ask KUSMA"
               aria-pressed={s.chatOpen}
               aria-controls={s.chatOpen ? 'jz-kusma' : undefined}
               onClick={() => setChatOpen(!s.chatOpen)}
             >
               <SparkleIcon style={{ width: 16, height: 16 }} />
-              <span className="jz-kusma-label">Ask KUSMA</span>
+              <span className="jz-kusma-label" aria-hidden="true">Ask KUSMA</span>
             </button>
             {!phone ? (
               <>
@@ -72,8 +73,8 @@ export function App() {
             />
           </div>
         </header>
-        {phone ? <WorkloadPicker mobile /> : null}
         <main id="jz-content" className="jz-main" tabIndex={-1}>
+          {phone ? <WorkloadPicker mobile /> : null}
           {s.page === 'charts' ? (
             <ErrorBoundary><ChartsPage /></ErrorBoundary>
           ) : (
