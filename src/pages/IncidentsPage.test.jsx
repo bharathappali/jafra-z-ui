@@ -73,6 +73,7 @@ describe('IncidentsPage with analyzer fixtures', () => {
     expect(text).toMatch(/CPU|Threads|Allocation|open/i);
     expect(text).not.toMatch(/\[object Object\]/);
     expect(text).not.toMatch(/\bundefined\b/);
+    expect(text).not.toMatch(/\-\d{10,}\-/);
     expect(errors.some((e) => /Unknown event handler property/.test(e))).toBe(false);
   });
 });

@@ -4,17 +4,18 @@ import { Badge } from '@astryxdesign/core/Badge';
 import { IconButton } from '@astryxdesign/core/IconButton';
 import { List, ListItem } from '@astryxdesign/core/List';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
-import { Token } from '@astryxdesign/core/Token';
+import { Card } from '@astryxdesign/core/Card';
 import { setLive, useStore } from '../app/store.js';
 import { Panel } from '../ui/Panel.jsx';
 import { EChart } from '../ui/EChart.jsx';
 import { laneGroups, laneHeight, laneOption } from '../charts/lanes.js';
 import { api, chartTheme, jvmRef } from '../app/core.js';
-import { clock, fmt, fmtUnit, groupName as groupLabel, isOpen, metricLabel } from '../views/shared.js';
+import { clock, fmt, fmtUnit, groupName as groupLabel, GROUP_COLOR, isOpen, metricLabel } from '../views/shared.js';
 import { typeTitle } from '../incidents/model.js';
 import { stickyTop } from '../incidents/rank.js';
 import { useLiveData } from '../live/useLiveData.js';
 import { IncidentDetail } from './IncidentDetail.jsx';
+import { PauseIcon, PlayIcon } from '../ui/icons.jsx';
 import { useNarrow } from '../ui/useNarrow.js';
 
 const SEV = { critical: 3, warning: 2, info: 1 };
@@ -32,14 +33,31 @@ function windowLabel(win) {
   return `${a}–${b} UTC · last 15m`;
 }
 
+function normUnit(unit) {
+  if (unit === 'count_per_s') return 'per_s';
+  return unit;
+}
+
 function kpiText(g) {
   if (g.state === 'unavailable') {
     if ((g.flags || []).includes('nmt_off') || /nmt/i.test(g.reason || '')) return 'NMT is off';
     return g.reason || 'Unavailable';
   }
   if (g.value == null) return 'No samples in this window';
+  const unit = normUnit(g.unit);
   const vs = g.vs_normal != null && Math.abs(g.vs_normal - 1) > 0.05 ? ` (×${fmt(g.vs_normal)})` : '';
-  return `${metricLabel(g.metric)} ${g.stat || 'avg'} ${fmtUnit(g.value, g.unit)}${g.normal != null ? ` · normally ${fmtUnit(g.normal, g.unit)}` : ''}${vs}`;
+  return `${metricLabel(g.metric)} ${g.stat || 'avg'} ${fmtUnit(g.value, unit)}${g.normal != null ? ` · normally ${fmtUnit(g.normal, unit)}` : ''}${vs}`;
+}
+
+function stateVariant(state) {
+  if (state === 'critical') return 'error';
+  if (state === 'warning') return 'warning';
+  if (state === 'ok') return 'success';
+  return 'neutral';
+}
+
+function incidentCount(g, incidents) {
+  return (g.open_incidents || []).length || incidents.filter((i) => i.group === g.group).length;
 }
 
 function AttentionPanel({ g, idx, incidents }) {
@@ -53,9 +71,13 @@ function AttentionPanel({ g, idx, incidents }) {
 
   const points = (live.data?.points || []).map((p) => (Array.isArray(p) ? p : [p.t, p.v]));
   const option = points.length ? {
-    grid: { left: 36, right: 8, top: 8, bottom: 20 },
-    xAxis: { type: 'time', axisLabel: { hideOverlap: true } },
-    yAxis: { type: 'value', splitNumber: 3 },
+    grid: { left: 4, right: 8, top: 8, bottom: 20, containLabel: true },
+    xAxis: { type: 'time', axisLabel: { hideOverlap: true, fontSize: 9 } },
+    yAxis: {
+      type: 'value',
+      splitNumber: 3,
+      axisLabel: { hideOverlap: true, fontSize: 9, formatter: (v) => fmt(v) },
+    },
     series: [{ type: 'line', data: points, showSymbol: false, areaStyle: { opacity: 0.12 } }],
   } : null;
   const topInc = incidents
@@ -123,25 +145,27 @@ export function IncidentsPage() {
   );
   const laneOpt = useMemo(() => {
     if (!s.timeline || !lanes.length) return null;
-    return laneOption(s.timeline, incidents, lanes, { theme: chartTheme(), selectedId: sel });
+    const base = laneOption(s.timeline, incidents, lanes, { theme: chartTheme(), selectedId: sel });
+    const yAxis = base.yAxis;
+    const mergeAxis = (ax) => (ax ? {
+      ...ax,
+      axisLabel: { ...(ax.axisLabel || {}), hideOverlap: true, interval: 'auto' },
+    } : ax);
+    if (Array.isArray(yAxis)) {
+      return { ...base, yAxis: yAxis.map(mergeAxis) };
+    }
+    return { ...base, yAxis: mergeAxis(yAxis) };
   }, [s.timeline, incidents, lanes, s.theme, sel]);
 
   const winText = windowLabel(s.report?.window || s.timeline?.window);
+  const winTo = s.report?.window?.to || s.timeline?.window?.to;
+  const winToZ = winTo ? `${clock(winTo)}Z` : '—';
 
   return (
     <div className="jz-page jz-incidents" aria-busy={!s.report && !s.loadError}>
       <header className="jz-page-header">
         <h1 tabIndex={-1}>Incident report</h1>
         <p className="jz-muted">{open} open · {incidents.length} total{winText ? ` · ${winText}` : ''}</p>
-        <div className="jz-live">
-          <StatusDot variant={s.live ? 'success' : 'neutral'} label={s.live ? 'Live' : 'Paused'} />
-          <span className={s.live ? 'jz-live-pulse' : ''}>{s.live ? 'Live' : 'Paused'}</span>
-          <IconButton
-            label={s.live ? 'Pause live updates' : 'Resume live updates'}
-            icon={<span aria-hidden="true">{s.live ? '❚❚' : '▶'}</span>}
-            onClick={() => setLive(!s.live)}
-          />
-        </div>
       </header>
 
       {s.loadError ? (
@@ -151,35 +175,68 @@ export function IncidentsPage() {
       <div className="jz-sev" role="list">
         {(['critical', 'warning', 'ok']).map((k) => (
           <div key={k} className={`jz-sev-box jz-sev-${k}`} role="listitem" aria-label={`${k}: ${bySev[k].length} subsystems`}>
-            <h2>{k === 'ok' ? 'OK' : k[0].toUpperCase() + k.slice(1)}</h2>
+            <div className="jz-sev-head">
+              <h2>{k === 'ok' ? 'OK' : k.toUpperCase()}</h2>
+              <span className="jz-sev-total" aria-hidden="true">{bySev[k].length}</span>
+            </div>
             <div className="jz-sev-chips">
-              {bySev[k].map((g) => (
-                <Token
-                  key={g.group}
-                  label={`${groupName(g)} · ${(g.open_incidents || []).length || incidents.filter((i) => i.group === g.group).length}`}
-                  color={k === 'critical' ? 'red' : k === 'warning' ? 'yellow' : 'green'}
-                  onClick={() => document.getElementById(`sub-${g.group}`)?.scrollIntoView({ behavior: 'smooth' })}
-                />
-              ))}
+              {bySev[k].map((g) => {
+                const n = incidentCount(g, incidents);
+                return (
+                  <button
+                    key={g.group}
+                    type="button"
+                    className="jz-sev-chip"
+                    onClick={() => document.getElementById(`sub-${g.group}`)?.scrollIntoView({ behavior: 'smooth' })}
+                  >
+                    <span className="jz-sev-dot" style={{ background: GROUP_COLOR[g.group] || '#9FA1FF' }} aria-hidden="true" />
+                    <span className="jz-sev-chip-name">{groupName(g)}</span>
+                    <span className="jz-sev-chip-count jz-num">{n}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
         ))}
       </div>
 
       {laneOpt ? (
-        <Panel title="Timeline" titleLevel={2}>
-          <EChart
-            option={laneOpt}
-            ariaLabel={`Timeline with ${lanes.length} lanes and ${incidents.length} incidents`}
-            brush
-            onEvents={{ click: (p) => { const id = p?.data?.inc || p?.data?.id; if (id) setSel(id); } }}
-            height={laneHeight(lanes.length)}
-          />
-        </Panel>
+        <section className="jz-timeline-panel jz-panel">
+          <Card padding={4} elevation="low" className="jz-panel-card">
+            <header className="jz-timeline-header">
+              <div className="jz-timeline-heading">
+                <h2 className="jz-panel-title" tabIndex={-1}>Timeline</h2>
+                <p className="jz-muted jz-timeline-sub">
+                  One lane per subsystem that left normal. Drag on a chart to pick a time range.
+                </p>
+              </div>
+              <div className="jz-live jz-timeline-live">
+                <StatusDot variant={s.live ? 'success' : 'neutral'} label={s.live ? 'Live' : 'Paused'} />
+                <span className={s.live ? 'jz-live-pulse' : ''}>{s.live ? 'Live' : 'Paused'}</span>
+                <span className="jz-muted jz-small">window to {winToZ} · every 5 s</span>
+                <IconButton
+                  label={s.live ? 'Pause live updates' : 'Resume live updates'}
+                  icon={s.live ? <PauseIcon /> : <PlayIcon />}
+                  onClick={() => setLive(!s.live)}
+                />
+              </div>
+            </header>
+            <EChart
+              option={laneOpt}
+              ariaLabel={`Timeline with ${lanes.length} lanes and ${incidents.length} incidents`}
+              brush
+              onEvents={{ click: (p) => { const id = p?.data?.inc || p?.data?.id; if (id) setSel(id); } }}
+              height={laneHeight(lanes.length)}
+            />
+          </Card>
+        </section>
       ) : null}
 
       <div className="jz-inc-grid">
-        <div className="jz-inc-list">
+        <div className="jz-inc-list jz-inc-list-card jz-panel-card">
+          <h2 className="jz-inc-list-title" tabIndex={-1}>
+            Incidents · {open} open · {incidents.length} total
+          </h2>
           <List aria-label="Incidents">
             {[...incidents].sort((a, b) => {
               const ao = isOpen(a) ? 0 : 1; const bo = isOpen(b) ? 0 : 1;
@@ -238,10 +295,15 @@ export function IncidentsPage() {
               {rest.map((g) => (
                 <tr key={g.group}>
                   <th scope="row">{groupName(g)}</th>
-                  <td>{g.state}{g.state === 'unavailable' && g.reason ? ` · ${g.reason}` : ''}</td>
+                  <td>
+                    <span className="jz-other-state">
+                      <StatusDot variant={stateVariant(g.state)} label={g.state || 'unknown'} />
+                      <Badge variant="neutral" label={g.state === 'unavailable' && g.reason ? `${g.state} · ${g.reason}` : (g.state || '—')} />
+                    </span>
+                  </td>
                   {!phone ? <td>{metricLabel(g.metric)}</td> : null}
-                  <td className="jz-num">{g.value == null ? '—' : fmtUnit(g.value, g.unit)}</td>
-                  {!phone ? <td className="jz-num">{g.normal == null ? '—' : fmtUnit(g.normal, g.unit)}</td> : null}
+                  <td className="jz-num">{g.value == null ? '—' : fmtUnit(g.value, normUnit(g.unit))}</td>
+                  {!phone ? <td className="jz-num">{g.normal == null ? '—' : fmtUnit(g.normal, normUnit(g.unit))}</td> : null}
                   <td className="jz-num">{g.vs_normal == null ? '—' : `×${fmt(g.vs_normal)}`}</td>
                 </tr>
               ))}

@@ -4,29 +4,56 @@ import { Button } from '@astryxdesign/core/Button';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { api, jvmRef, state as coreState } from '../app/core.js';
-import { cardModel } from '../incidents/model.js';
+import { cardModel, typeTitle } from '../incidents/model.js';
 import { pickQuestions } from '../chat/questions.js';
 import { askKusma } from '../kusma/bus.js';
 import { setChatOpen, useStore } from '../app/store.js';
-import { clock, groupName, isOpen } from '../views/shared.js';
+import { clock, fmtUnit, groupName, isOpen } from '../views/shared.js';
+import { SparkleIcon } from '../ui/icons.jsx';
 import { EvidenceDialog } from './EvidenceDialog.jsx';
 
 const cache = new Map();
 
-function whenFrom(raw, card) {
-  if (card.when?.text) return card.when.text;
-  const t0 = raw.t0 || card.when?.t0;
+function durationSec(raw, card) {
+  if (card.when?.duration_s != null) return card.when.duration_s;
+  const t0 = Date.parse(raw.t0 || card.when?.t0 || 0);
   const t1 = raw.t1 || card.when?.t1;
-  if (!t0) return '—';
-  const a = clock(t0);
-  const open = isOpen(raw) || card.status === 'open';
-  const b = open || !t1 ? 'now' : clock(t1);
-  return `${a}–${b} UTC`;
+  const end = t1 ? Date.parse(t1) : Date.now();
+  if (!t0 || Number.isNaN(t0)) return null;
+  return Math.max(0, Math.round((end - t0) / 1000));
+}
+
+function relatedRow(rid, incidents) {
+  const hit = incidents.find((i) => i.id === rid);
+  if (hit) {
+    return {
+      id: rid,
+      title: typeTitle(hit.type) || hit.headline || 'Related incident',
+      time: clock(hit.t0),
+    };
+  }
+  const guess = typeof rid === 'string' ? rid.split('-')[0] : '';
+  return {
+    id: rid,
+    title: typeTitle(guess) || 'Related incident',
+    time: '—',
+  };
+}
+
+function worstPeakText(card, raw) {
+  const worst = card.how_bad?.evidence?.worst || card.how_bad?.worst;
+  if (worst && typeof worst === 'object' && worst.value != null) {
+    const at = worst.at ? ` at ${clock(worst.at)}` : '';
+    return `${fmtUnit(worst.value, worst.unit)}${at}`;
+  }
+  if (card.how_bad?.worst != null) return String(card.how_bad.worst);
+  return raw.headline || '—';
 }
 
 export function IncidentDetail({ id, onSelect }) {
   const s = useStore();
-  const listItem = (s.incidents || []).find((i) => i.id === id);
+  const incidents = s.incidents || [];
+  const listItem = incidents.find((i) => i.id === id);
   const [detail, setDetail] = useState(() => cache.get(id) || null);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
 
@@ -54,77 +81,111 @@ export function IncidentDetail({ id, onSelect }) {
   const closed = !isOpen(raw) && card.status === 'closed';
   const questions = (pickQuestions(raw.questions ? raw : card, coreState.persona) || [])
     .filter((q) => typeof q === 'string' && q.trim() && !/\{\w+\}/.test(q) && !q.includes('undefined'));
-  const whenText = whenFrom(raw, card);
-  const howText = card.how_bad?.headline || raw.headline || '—';
+  const openSince = clock(raw.t0);
+  const dur = durationSec(raw, card);
   const chain = card.together?.chain || [];
-  const topFrame = card.where?.[0]?.frame || (typeof card.where?.[0] === 'string' ? card.where[0] : null) || 'Show evidence';
+  const where0 = card.where?.[0];
+  const frame = typeof where0 === 'string' ? where0 : where0?.frame;
+  const share = where0 && typeof where0 === 'object' ? where0.share_pct : null;
+  const latest = card.how_bad?.evidence?.latest;
+  const latestText = latest?.value != null ? fmtUnit(latest.value, latest.unit) : (card.how_bad?.latest != null ? String(card.how_bad.latest) : '—');
+  const topThread = card.who?.name ? `${card.who.name}${card.who.share_pct != null ? ` · ${card.who.share_pct}%` : ''}` : '—';
 
   return (
-    <article className="jz-detail">
+    <article className="jz-detail jz-detail-card jz-panel-card">
       <header className="jz-detail-header">
-        <StatusDot variant={closed ? 'neutral' : 'error'} label={closed ? 'Closed' : 'Open'} />
-        <h3>{card.title || card.type || id}</h3>
-        <span className="jz-muted">{groupName(card.group)}</span>
-        <Badge
-          variant={closed ? 'neutral' : 'error'}
-          label={closed ? 'Closed' : `Open · ${whenText}`}
-        />
+        <div className="jz-detail-title-row">
+          <StatusDot variant={closed ? 'neutral' : 'error'} label={closed ? 'Closed' : 'Open'} />
+          <h3>{card.title || typeTitle(card.type)}</h3>
+          <span className="jz-muted">{groupName(card.group)} ·</span>
+          <Badge
+            variant={closed ? 'neutral' : 'error'}
+            label={closed ? 'Closed' : `Open since ${openSince}`}
+          />
+        </div>
         {card.confidence != null ? (
           <Tooltip content={`Confidence ${card.confidence}`} focusTrigger="always">
-            <span className="jz-conf" tabIndex={0}>Confidence {String(card.confidence)}</span>
+            <span className="jz-detail-conf jz-conf" tabIndex={0}>Confidence {String(card.confidence)}</span>
           </Tooltip>
         ) : null}
       </header>
 
-      <section>
-        <h4>What you felt</h4>
-        <p>{card.felt || raw.headline || '—'}</p>
-      </section>
-      <section>
-        <h4>When</h4>
-        <p>{whenText}</p>
-      </section>
-      <section>
-        <h4>How bad</h4>
-        <p>{howText}</p>
-      </section>
-      <section>
-        <h4>What happened together</h4>
-        {chain.length ? (
-          <ol>
-            {chain.map((rid) => (
-              <li key={rid}>
-                <button type="button" aria-current={rid === id ? 'true' : undefined} onClick={() => onSelect?.(rid)}>
-                  {rid}
-                </button>
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="jz-muted">Nothing else happened in this window.</p>
-        )}
-        {card.together?.groupsLine ? <p className="jz-muted">Also off normal: {card.together.groupsLine}</p> : null}
-      </section>
-      <section>
-        <h4>Where in code</h4>
-        <Button variant="secondary" aria-haspopup="dialog" onClick={() => setEvidenceOpen(true)}>
-          {typeof topFrame === 'string' ? topFrame : 'Show evidence'}
-        </Button>
-      </section>
-      <section>
-        <h4>What to do</h4>
-        <ul>{(card.todo || []).slice(0, 3).map((a) => <li key={a}>{a}</li>)}</ul>
-      </section>
-      {questions.length ? (
-        <section>
-          <h4>Ask KUSMA</h4>
-          <div className="jz-qs">
-            {questions.map((q) => (
-              <Button key={q} variant="ghost" label={q} onClick={() => { askKusma({ card, text: q, send: true }); setChatOpen(true); }} />
-            ))}
+      <div className="jz-detail-grid">
+        <section className="jz-detail-section">
+          <h4 className="jz-detail-label">What you felt</h4>
+          <p>{card.felt || raw.headline || '—'}</p>
+        </section>
+        <section className="jz-detail-section">
+          <h4 className="jz-detail-label">When</h4>
+          <ul className="jz-detail-facts">
+            <li><span className="jz-muted">Duration</span> <span>{dur != null ? `${dur} s` : '—'}</span></li>
+            <li><span className="jz-muted">Chunks</span> <span>{card.chunks ?? '—'}</span></li>
+            <li><span className="jz-muted">Peak</span> <span>{worstPeakText(card, raw)}</span></li>
+          </ul>
+        </section>
+        <section className="jz-detail-section">
+          <h4 className="jz-detail-label">How bad</h4>
+          <ul className="jz-detail-facts">
+            <li><span className="jz-muted">Worst</span> <span>{worstPeakText(card, raw)}</span></li>
+            <li><span className="jz-muted">Latest</span> <span>{latestText}</span></li>
+            <li><span className="jz-muted">Top thread</span> <span>{topThread}</span></li>
+          </ul>
+        </section>
+        <section className="jz-detail-section">
+          <h4 className="jz-detail-label">Why together</h4>
+          {chain.length ? (
+            <ol className="jz-detail-together">
+              {chain.map((rid) => {
+                const row = relatedRow(rid, incidents);
+                return (
+                  <li key={rid}>
+                    <button
+                      type="button"
+                      className="jz-detail-link"
+                      aria-current={rid === id ? 'true' : undefined}
+                      onClick={() => onSelect?.(rid)}
+                    >
+                      <span>{row.title}</span>
+                      <span className="jz-muted">{row.time}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : (
+            <p className="jz-muted">Nothing else happened in this window.</p>
+          )}
+          {card.together?.groupsLine ? <p className="jz-muted jz-small">Also off normal: {card.together.groupsLine}</p> : null}
+        </section>
+        <section className="jz-detail-section jz-detail-section--where">
+          <h4 className="jz-detail-label">Where</h4>
+          <div className="jz-detail-where">
+            <span className="jz-frame-name">{frame || '—'}</span>
+            {share != null ? <span className="jz-num">{share}%</span> : null}
+            <Button variant="ghost" aria-haspopup="dialog" onClick={() => setEvidenceOpen(true)}>
+              Stack frames and flame graph
+            </Button>
           </div>
         </section>
+      </div>
+
+      {questions.length ? (
+        <section className="jz-detail-starters">
+          <h4 className="jz-detail-label">Starter questions</h4>
+          <h4 className="jz-sr-only">Ask KUSMA</h4>
+          <ul className="jz-qs">
+            {questions.map((q) => (
+              <li key={q}>
+                <Button variant="ghost" onClick={() => { askKusma({ card, text: q, send: true }); setChatOpen(true); }}>
+                  <SparkleIcon style={{ width: 14, height: 14 }} />
+                  <span>{q}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
+
       <footer className="jz-detail-actions">
         <Button variant="primary" label="Ask KUSMA" onClick={() => { askKusma({ card, send: false }); setChatOpen(true); }} />
         <Button variant="secondary" label="Show on chart" onClick={() => document.getElementById(`sub-${card.group}`)?.scrollIntoView({ behavior: 'smooth' })} />
