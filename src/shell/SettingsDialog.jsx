@@ -22,6 +22,13 @@ import {
 import { rebuildClient } from '../app/core.js';
 import { loadWorkloads, setSettingsOpen, useStore } from '../app/store.js';
 
+function formatCheckedUtc(checkedAt) {
+  if (!checkedAt) return null;
+  const d = new Date(checkedAt);
+  if (Number.isNaN(d.getTime())) return null;
+  return `${d.toISOString().slice(11, 19)} UTC`;
+}
+
 export function SettingsDialog() {
   const s = useStore();
   const open = !!s.settingsOpen;
@@ -62,6 +69,9 @@ export function SettingsDialog() {
           <h2>Settings</h2>
         </header>
         <div className="jz-settings-body">
+          <p className="jz-settings-intro jz-muted">
+            Service URLs and health checks for Analyzer, Laya and Jafra Z. KUSMA needs all three reachable before it can answer.
+          </p>
           {blockers.length ? (
             <Banner
               status="warning"
@@ -69,31 +79,38 @@ export function SettingsDialog() {
               description={`Needs: ${blockers.map((b) => b.label || b.id).join(', ')}`}
             />
           ) : null}
-          {SERVICES.map((svc) => {
-            const st = getStatus(svc.id);
-            const word = STATE_LABEL[st.state] || st.state;
-            return (
-              <div key={svc.id} className="jz-svc-row">
-                <div className="jz-svc-head">
-                  <StatusDot variant={st.state === 'healthy' ? 'success' : st.state === 'unhealthy' ? 'error' : 'neutral'} label={word} />
-                  <strong>{svc.label}</strong>
-                  <span className={`jz-state jz-state-${st.state}`}>{word}</span>
+          <section className="jz-settings-section" aria-labelledby="jz-svc-health-label">
+            <h3 id="jz-svc-health-label" className="jz-settings-label">SERVICE HEALTH</h3>
+            {SERVICES.map((svc) => {
+              const st = getStatus(svc.id);
+              const word = STATE_LABEL[st.state] || st.state;
+              const checked = formatCheckedUtc(st.checkedAt);
+              return (
+                <div key={svc.id} className="jz-svc-card">
+                  <div className="jz-svc-head">
+                    <StatusDot variant={st.state === 'healthy' ? 'success' : st.state === 'unhealthy' ? 'error' : 'neutral'} label={word} />
+                    <strong>{svc.label}</strong>
+                    <span className={`jz-state jz-state-${st.state}`}>{word}</span>
+                  </div>
+                  <p className="jz-muted jz-small">{svc.what}</p>
+                  <p className="jz-muted jz-small">
+                    Health: {svc.health}
+                    {checked ? ` · checked ${checked}` : ''}
+                  </p>
+                  {st.error ? <p role="alert" className="jz-err">{st.error}</p> : null}
+                  <div className="jz-svc-url">
+                    <TextInput
+                      id={`svc-${svc.id}`}
+                      label={`${svc.label} URL`}
+                      value={urls[svc.id] || ''}
+                      onChange={(value) => setUrls((u) => ({ ...u, [svc.id]: value }))}
+                    />
+                    <Button variant="secondary" onClick={() => check(svc.id)}>Test</Button>
+                  </div>
                 </div>
-                <p className="jz-muted jz-small">{svc.what}</p>
-                <p className="jz-muted jz-small">Health: {svc.health}{st.checkedAt ? ` · checked ${new Date(st.checkedAt).toLocaleTimeString()}` : ''}</p>
-                {st.error ? <p role="alert" className="jz-err">{st.error}</p> : null}
-                <div className="jz-svc-url">
-                  <TextInput
-                    id={`svc-${svc.id}`}
-                    label={`${svc.label} URL`}
-                    value={urls[svc.id] || ''}
-                    onChange={(value) => setUrls((u) => ({ ...u, [svc.id]: value }))}
-                  />
-                  <Button variant="secondary" onClick={() => check(svc.id)}>Test</Button>
-                </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </section>
           {proxyAvailable() ? (
             <Switch
               value={proxy}
@@ -105,7 +122,7 @@ export function SettingsDialog() {
         </div>
         <footer className="jz-settings-footer">
           <Button variant="ghost" onClick={() => setSettingsOpen(false)}>Cancel</Button>
-          <Button variant="primary" onClick={save}>Save and reconnect</Button>
+          <Button variant="primary" onClick={save}>Save</Button>
         </footer>
       </div>
     </Dialog>
