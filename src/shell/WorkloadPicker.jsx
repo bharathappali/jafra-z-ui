@@ -2,13 +2,90 @@ import { useMemo, useState } from 'react';
 import { Popover } from '@astryxdesign/core/Popover';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
+import { TreeList } from '@astryxdesign/core/TreeList';
 import { flatJvms, startClock } from '../app/core.js';
 import { selectJvm, useStore } from '../app/store.js';
-import { ChevIcon, PodIcon } from '../ui/icons.jsx';
+import { CheckIcon, ChevIcon, PodIcon } from '../ui/icons.jsx';
 
 function nameFor(j) {
   if (!j) return 'No workload selected';
   return `Workload ${j.ns}, ${j.workload}, pod ${j.pod}, container ${j.container}, JVM started ${startClock(j.start)} UTC, JDK ${j.jdk}. Select workload`;
+}
+
+export function rowKey(row) {
+  return `${row.ns}/${row.pod}/${row.container}/${row.start}`;
+}
+
+function isSelectedRow(row, j) {
+  return !!j && rowKey(row) === rowKey(j);
+}
+
+/** Group flat JVM rows into ns › workload › pod (optional container leaves). */
+export function buildWorkloadTreeItems(rows, selected, onPick) {
+  const nsMap = new Map();
+  for (const row of rows) {
+    if (!nsMap.has(row.ns)) nsMap.set(row.ns, new Map());
+    const wlMap = nsMap.get(row.ns);
+    if (!wlMap.has(row.workload)) wlMap.set(row.workload, new Map());
+    const podMap = wlMap.get(row.workload);
+    if (!podMap.has(row.pod)) podMap.set(row.pod, []);
+    podMap.get(row.pod).push(row);
+  }
+
+  const leaf = (row) => {
+    const picked = isSelectedRow(row, selected);
+    return {
+      id: rowKey(row),
+      label: `${row.container} · ${startClock(row.start)}`,
+      description: row.jdk ? `JDK ${row.jdk}` : undefined,
+      isSelected: picked,
+      isExpanded: true,
+      startContent: picked ? <CheckIcon style={{ width: 14, height: 14 }} /> : null,
+      onClick: () => onPick(row),
+    };
+  };
+
+  const items = [];
+  for (const [ns, wlMap] of [...nsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const workloadItems = [];
+    for (const [workload, podMap] of [...wlMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+      const podItems = [];
+      for (const [pod, jvms] of [...podMap.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        if (jvms.length === 1) {
+          const row = jvms[0];
+          const picked = isSelectedRow(row, selected);
+          podItems.push({
+            id: `${ns}/${workload}/${pod}`,
+            label: pod,
+            isSelected: picked,
+            isExpanded: true,
+            startContent: picked ? <CheckIcon style={{ width: 14, height: 14 }} /> : null,
+            onClick: () => onPick(row),
+          });
+        } else {
+          podItems.push({
+            id: `${ns}/${workload}/${pod}`,
+            label: pod,
+            isExpanded: true,
+            children: jvms.map(leaf),
+          });
+        }
+      }
+      workloadItems.push({
+        id: `${ns}/${workload}`,
+        label: workload,
+        isExpanded: true,
+        children: podItems,
+      });
+    }
+    items.push({
+      id: ns,
+      label: ns,
+      isExpanded: true,
+      children: workloadItems,
+    });
+  }
+  return items;
 }
 
 export function WorkloadPicker({ mobile = false }) {
@@ -23,33 +100,42 @@ export function WorkloadPicker({ mobile = false }) {
     return all.filter((x) => `${x.ns} ${x.workload} ${x.pod} ${x.container}`.toLowerCase().includes(needle));
   }, [s.workloads, q]);
 
+  const needle = q.trim();
+  const treeItems = useMemo(
+    () => buildWorkloadTreeItems(rows, j, (row) => { selectJvm(row); setOpen(false); }),
+    [rows, j],
+  );
+
   let empty = null;
   if (s.workloads == null) empty = 'Connecting…';
   else if (!s.workloads.length) empty = 'No JVMs yet';
 
   const body = (
     <div className="jz-wl-pop" style={{ width: 420, maxWidth: '90vw' }}>
-      <TextInput
-        label="Search workloads"
-        value={q}
-        onChange={(value) => setQ(value)}
-        hasAutoFocus
-      />
-      <ul className="jz-wl-list" role="listbox" aria-label="Workloads">
-        {rows.map((row) => (
-          <li key={`${row.ns}/${row.pod}/${row.container}/${row.start}`}>
-            <button
-              type="button"
-              role="option"
-              className="jz-wl-row"
-              onClick={() => { selectJvm(row); setOpen(false); }}
-            >
-              {row.ns} / {row.workload} / {row.pod}
-            </button>
-          </li>
-        ))}
-        {!rows.length ? <li className="jz-muted">No matches</li> : null}
-      </ul>
+      <div className="jz-wl-search">
+        <TextInput
+          label="Search workloads"
+          value={q}
+          onChange={(value) => setQ(value)}
+          hasAutoFocus
+        />
+      </div>
+      {needle ? (
+        <p className="jz-wl-match">
+          {rows.length} match{rows.length === 1 ? '' : 'es'}
+        </p>
+      ) : null}
+      {rows.length ? (
+        <TreeList
+          className="jz-wl-tree"
+          variant="noGuides"
+          density="compact"
+          aria-label="Workloads"
+          items={treeItems}
+        />
+      ) : (
+        <p className="jz-muted jz-wl-empty">No matches</p>
+      )}
     </div>
   );
 
@@ -62,6 +148,7 @@ export function WorkloadPicker({ mobile = false }) {
         placement="below"
         alignment="start"
         width={420}
+        dialogLabel="Workload picker"
         content={body}
       >
         {(triggerProps) => (

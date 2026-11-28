@@ -1,3 +1,31 @@
+/** Fail tests on console.error and Astryx dialogLabel warnings (FIX-PLAN-2 R2). */
+const _error = console.error.bind(console);
+const _warn = console.warn.bind(console);
+function asMsg(args) {
+  return args.map((a) => {
+    if (typeof a === 'string') return a;
+    if (a instanceof Error) return a.message;
+    try { return JSON.stringify(a); } catch { return String(a); }
+  }).join(' ');
+}
+console.error = (...args) => {
+  const msg = asMsg(args);
+  // Allow ECharts zero-size noise in jsdom
+  if (!/Can't get DOM width or height|Not implemented: HTMLFormElement\.prototype\.requestSubmit/.test(msg)) {
+    _error(...args);
+    throw new Error(`console.error: ${msg}`);
+  }
+  _error(...args);
+};
+console.warn = (...args) => {
+  const msg = asMsg(args);
+  if (/usePopover:.*dialogLabel|unnamed dialog|dialogLabel/.test(msg)) {
+    _warn(...args);
+    throw new Error(`Forbidden console warn: ${msg}`);
+  }
+  _warn(...args);
+};
+
 /** jsdom does not always expose localStorage under vitest; polyfill for core.js. */
 if (typeof globalThis.localStorage === 'undefined' || !globalThis.localStorage) {
   const map = new Map();
@@ -8,6 +36,14 @@ if (typeof globalThis.localStorage === 'undefined' || !globalThis.localStorage) 
     clear: () => { map.clear(); },
     key: (i) => [...map.keys()][i] ?? null,
     get length() { return map.size; },
+  };
+}
+
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
   };
 }
 

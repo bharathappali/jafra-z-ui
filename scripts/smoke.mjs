@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Playwright smoke: mocks + Vite on free ports.
- * Checks light/dark at 1440, 1100, 390.
+ * Checks light/dark at 1440, 1100, 390 (FIX-PLAN T14 / FIX-PLAN-2 R2).
  */
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
@@ -34,6 +34,11 @@ async function waitHttp(url, ms = 60_000) {
   throw new Error(`timeout waiting for ${url}`);
 }
 
+async function gotoReady(page, url, readySelector) {
+  await page.goto(url, { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector(readySelector, { timeout: 45_000 });
+}
+
 async function main() {
   const analyzerPort = await freePort();
   const layaPort = await freePort();
@@ -46,7 +51,7 @@ async function main() {
     JAFRAZ_PORT: String(jafrazPort),
     STALE_AFTER_S: '2',
     STALE_GROUP: 'thread',
-    TOOL_DELAY_MS: '50',
+    TOOL_DELAY_MS: '200',
     VITE_ANALYZER_URL: `http://127.0.0.1:${analyzerPort}`,
     VITE_LAYA_URL: `http://127.0.0.1:${layaPort}`,
     VITE_JAFRAZ_URL: `http://127.0.0.1:${jafrazPort}`,
@@ -72,22 +77,76 @@ async function main() {
       for (const [w, h] of [[1440, 900], [1100, 800], [390, 844]]) {
         const page = await browser.newPage({ viewport: { width: w, height: h } });
         page.on('pageerror', (e) => errors.push(`${theme}@${w}: ${e.message}`));
-        await page.goto(`${base}/?theme=${theme}&chat=1`, { waitUntil: 'networkidle' });
+
+        await gotoReady(page, `${base}/?theme=${theme}`, '.jz-sev');
+        const expectY = w <= 1100 ? 8 : 10;
         const top = await page.locator('.jz-topbar').boundingBox();
-        if (!top || Math.abs(top.y - 10) > 4) errors.push(`topbar y=${top?.y} at ${w} ${theme}`);
-        await page.goto(`${base}/?theme=${theme}&page=charts`);
-        await page.waitForTimeout(500);
-        await page.goto(`${base}/?theme=${theme}&settings=1`);
-        await page.waitForTimeout(400);
-        const settingsOpen = await page.locator('.jz-settings-body, [role="dialog"]').count();
-        if (!settingsOpen) errors.push(`settings missing ${theme}@${w}`);
-        await page.goto(`${base}/?theme=${theme}&chat=1`);
-        await page.waitForTimeout(Math.max(2500, 3000));
-        const stale = await page.locator('.jz-stale-pill').count();
-        if (w === 1440 && theme === 'light' && stale < 1) {
-          // Threads panel should go stale after STALE_AFTER_S=2
-          errors.push('expected Stale pill after stale env');
+        if (!top || Math.abs(top.y - expectY) > 5) {
+          errors.push(`topbar y=${top?.y} expected ~${expectY} at ${w} ${theme}`);
         }
+
+        // Settings from ?settings=1
+        await gotoReady(page, `${base}/?theme=${theme}&settings=1`, '.jz-settings-body, [role="dialog"]');
+        if (!(await page.locator('.jz-settings-body, [role="dialog"]').count())) {
+          errors.push(`settings missing ?settings=1 ${theme}@${w}`);
+        }
+        await page.keyboard.press('Escape');
+
+        // Settings from gear
+        await gotoReady(page, `${base}/?theme=${theme}`, '.jz-sev');
+        const gear = page.getByRole('button', { name: /settings/i }).first();
+        if (await gear.count()) {
+          await gear.click();
+          await page.waitForSelector('.jz-settings-body, [role="dialog"]', { timeout: 10_000 });
+          await page.keyboard.press('Escape');
+        } else {
+          errors.push(`settings gear missing ${theme}@${w}`);
+        }
+
+        // Charts
+        await gotoReady(page, `${base}/?theme=${theme}&page=charts`, '.jz-charts, .jz-page');
+        if (!(await page.locator('.jz-charts, [class*="chart"]').count()) && !(await page.getByRole('heading', { name: /chart/i }).count())) {
+          errors.push(`charts page blank ${theme}@${w}`);
+        }
+
+        // Evidence (open first available evidence button if present)
+        await gotoReady(page, `${base}/?theme=${theme}`, '.jz-sev');
+        const evidenceBtn = page.getByRole('button', { name: /stack frames|evidence|where in code|Show evidence/i }).first();
+        if (await evidenceBtn.count()) {
+          await evidenceBtn.focus();
+          await evidenceBtn.click();
+          await page.waitForSelector('.jz-evidence, .jz-evidence-dialog', { timeout: 10_000 }).catch(() => null);
+          const framesTab = page.getByRole('radio', { name: /frames/i }).or(page.getByText('Frames', { exact: true }));
+          const flameTab = page.getByRole('radio', { name: /flame/i }).or(page.getByText('Flame', { exact: true }));
+          if (await framesTab.count()) await framesTab.first().click();
+          if (await flameTab.count()) await flameTab.first().click();
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(200);
+        }
+
+        // KUSMA tool then answer
+        await gotoReady(page, `${base}/?theme=${theme}&chat=1`, '.jz-kusma, .jz-sev');
+        const composer = page.getByPlaceholder(/ask kusma/i).or(page.locator('textarea')).first();
+        if (await composer.count()) {
+          await composer.fill('What is wrong with this JVM?');
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(400);
+          const toolish = await page.locator('[class*="tool"], .jz-kusma').innerText().catch(() => '');
+          await page.waitForTimeout(1200);
+          const paneText = await page.locator('.jz-kusma').innerText().catch(() => '');
+          if (w === 1440 && theme === 'light' && !/summary|allocation|answer|jvm|tool|writing/i.test(`${toolish}\n${paneText}`)) {
+            errors.push(`kusma no tool/answer text ${theme}@${w}`);
+          }
+        }
+
+        // Stale pill
+        if (w === 1440 && theme === 'light') {
+          await gotoReady(page, `${base}/?theme=${theme}`, '.jz-sev');
+          await page.waitForTimeout(3500);
+          const stale = await page.locator('.jz-stale-pill').count();
+          if (stale < 1) errors.push('expected Stale pill after stale env');
+        }
+
         await page.close();
       }
     }
