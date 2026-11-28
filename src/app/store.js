@@ -30,7 +30,9 @@ export function getVersion() {
 }
 
 export function useStore() {
-  useSyncExternalStore(subscribe, getVersion, getVersion);
+  // Read the snapshot so the subscription cannot be treated as unused.
+  const _v = useSyncExternalStore(subscribe, getVersion, getVersion);
+  void _v;
   return state;
 }
 
@@ -94,6 +96,7 @@ let liveBusy = false;
 let liveAgain = false;
 let wlSeq = 0;
 let jvmSeq = 0;
+let wlBusy = false;
 
 export function closeStream() {
   if (STREAM) { STREAM.close(); STREAM = null; }
@@ -128,6 +131,7 @@ export async function loadWorkloads() {
     notify();
     return;
   }
+  wlBusy = true;
   state.workloads = null;
   notify();
   try {
@@ -138,12 +142,15 @@ export async function loadWorkloads() {
     if (seq !== wlSeq) return;
     state.workloads = [];
     state.wlError = e.message;
+  } finally {
+    if (seq === wlSeq) wlBusy = false;
   }
+  if (seq !== wlSeq) return;
   const all = flatJvms();
   const keep = state.selected && all.find((j) => jvmKey(j) === jvmKey(state.selected));
   const pick = keep || pickFromUrl(all);
   if (pick && (!state.selected || jvmKey(pick) !== jvmKey(state.selected) || !state.report)) {
-    selectJvm(pick);
+    await selectJvm(pick);
     return;
   }
   if (!pick) { state.selected = null; closeStream(); }
@@ -161,7 +168,7 @@ export function selectJvm(j) {
   state.loadError = null;
   writeJvmUrl(j);
   notify();
-  loadJvm();
+  return loadJvm();
 }
 
 export async function loadJvm() {
@@ -255,13 +262,24 @@ export async function boot() {
   else if (typeof window !== 'undefined' && window.innerWidth < 1180) state.chatOpen = false;
 
   applyThemeDom();
-  onStatus(() => {
+  // Only react to Analyzer health — Laya/Jafra Z emits used to re-enter loadWorkloads
+  // while workloads was still null mid-fetch and cancel the in-flight load (stuck "Connecting…").
+  onStatus((id) => {
     notify();
-    if (getStatus('analyzer').state === 'healthy' && state.workloads == null) loadWorkloads();
+    if (
+      id === 'analyzer'
+      && getStatus('analyzer').state === 'healthy'
+      && state.workloads == null
+      && !wlBusy
+    ) {
+      loadWorkloads();
+    }
   });
   await pushProxyConfig();
   await checkAll();
   startPolling(15000);
-  if (getStatus('analyzer').state === 'healthy') loadWorkloads();
+  if (getStatus('analyzer').state === 'healthy' && (state.workloads == null || !state.report)) {
+    await loadWorkloads();
+  }
   notify();
 }
