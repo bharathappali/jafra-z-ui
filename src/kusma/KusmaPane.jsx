@@ -5,7 +5,6 @@ import { IconButton } from '@astryxdesign/core/IconButton';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { Spinner } from '@astryxdesign/core/Spinner';
 import {
-  ChatLayout,
   ChatMessageList,
   ChatMessage,
   ChatMessageBubble,
@@ -19,18 +18,74 @@ import { setChatOpen, setPersona, setSettingsOpen, useStore } from '../app/store
 import { NewChatIcon, XIcon } from '../ui/icons.jsx';
 import { useKusma } from './useKusma.js';
 
+function formatToolDuration(ms) {
+  if (ms == null || !Number.isFinite(ms)) return undefined;
+  return `${Math.round(ms)} ms`;
+}
+
+function formatToolTarget(target) {
+  if (typeof target === 'string') return target;
+  if (target == null) return '';
+  try {
+    return JSON.stringify(target);
+  } catch {
+    return String(target);
+  }
+}
+
+function isIncidentCard(card) {
+  return !!(card && (card.type === 'incident' || card.id));
+}
+
+function ContextCard({ card, onRemove }) {
+  if (!card) return null;
+  const incident = isIncidentCard(card);
+  return (
+    <div className={`jz-ctx-card${incident ? ' jz-ctx-card--incident' : ''}`}>
+      <div className="jz-ctx-card-title">{card.title || card.type || 'Attached context'}</div>
+      {incident && (card.felt || card.group) ? (
+        <div className="jz-ctx-card-meta">
+          {[card.group, card.felt].filter(Boolean).join(' · ')}
+        </div>
+      ) : null}
+      {onRemove ? <Button variant="ghost" onClick={onRemove}>Remove</Button> : null}
+    </div>
+  );
+}
+
+function paneStatus(k) {
+  if (!k.running) return k.status || '';
+  const last = k.turns.at(-1);
+  if (last?.role !== 'assistant') return k.status || 'Working…';
+  const tools = last.tools || [];
+  if (tools.some((t) => t.status === 'running')) return '';
+  if (tools.length && !last.answer) return 'Writing the answer…';
+  return k.status || 'Working…';
+}
+
 export function KusmaPane() {
   const s = useStore();
   const k = useKusma();
   const scrollRef = useRef(null);
   const blockers = kusmaBlockers();
   const starters = startersFor(s.persona, s.starters) || [];
+  const statusLine = paneStatus(k);
+  const lastAssistant = k.turns.at(-1);
+  const writingAnswer = k.running
+    && lastAssistant?.role === 'assistant'
+    && (lastAssistant.tools || []).length > 0
+    && !(lastAssistant.tools || []).some((t) => t.status === 'running')
+    && !lastAssistant.answer;
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !k.running) return;
     el.scrollTop = el.scrollHeight;
   }, [k.turns, k.running]);
+
+  const composerPlaceholder = k.running
+    ? 'Queued when you send…'
+    : (k.turns.length ? 'Queue a follow-up…' : 'Ask KUSMA…');
 
   return (
     <aside id="jz-kusma" className="jz-kusma" aria-label="KUSMA">
@@ -56,7 +111,7 @@ export function KusmaPane() {
       ) : null}
 
       <div className="jz-kusma-scroll" ref={scrollRef}>
-        <ChatLayout>
+        <div className="jz-kusma-chat">
           {!k.turns.length ? (
             <div className="jz-kusma-empty">
               <p className="jz-muted">Ask about this JVM’s incidents and charts.</p>
@@ -72,7 +127,7 @@ export function KusmaPane() {
                 <ChatMessage key={t.id} sender={t.role === 'user' ? 'user' : 'assistant'}>
                   {t.role === 'user' ? (
                     <ChatMessageBubble>
-                      {t.card ? <div className="jz-ctx-card">{t.card.title || t.card.type || 'Context'}</div> : null}
+                      {t.card ? <ContextCard card={t.card} /> : null}
                       {t.text}
                     </ChatMessageBubble>
                   ) : (
@@ -88,12 +143,18 @@ export function KusmaPane() {
                           calls={t.tools.map((c) => ({
                             name: c.name,
                             status: c.status,
-                            target: typeof c.target === 'string' ? c.target : JSON.stringify(c.target || {}),
-                            duration: c.duration,
+                            target: formatToolTarget(c.target),
+                            duration: formatToolDuration(c.duration),
                             errorMessage: c.errorMessage,
                             resultDetail: typeof c.resultDetail === 'string' ? c.resultDetail : JSON.stringify(c.resultDetail || {}, null, 2),
                           }))}
                         />
+                      ) : null}
+                      {writingAnswer && t === lastAssistant ? (
+                        <div className="jz-kusma-writing" aria-live="polite">
+                          <Spinner aria-label="Writing the answer" />
+                          <span>Writing the answer…</span>
+                        </div>
                       ) : null}
                       {t.answer ? (
                         <ChatMessageBubble variant="ghost">
@@ -106,16 +167,16 @@ export function KusmaPane() {
               ))}
             </ChatMessageList>
           )}
-        </ChatLayout>
+        </div>
       </div>
 
-      {k.running ? (
+      {k.running && statusLine ? (
         <div className="jz-kusma-status" aria-live="polite">
           <Spinner aria-label="KUSMA is working" />
-          <span>{k.status || 'Working…'}</span>
+          <span>{statusLine}</span>
         </div>
       ) : null}
-      <div className="jz-sr-only" aria-live="polite">{k.status}</div>
+      <div className="jz-sr-only" aria-live="polite">{statusLine}</div>
 
       {k.error ? (
         <Banner status="error" title="KUSMA could not answer" description={String(k.error.message || k.error)} />
@@ -137,12 +198,9 @@ export function KusmaPane() {
         onChange={k.setDraft}
         onSubmit={() => k.send(k.draft)}
         onStop={k.running ? k.stop : undefined}
-        placeholder={k.running ? 'Queued when you send…' : 'Ask KUSMA…'}
+        placeholder={composerPlaceholder}
         drawer={k.card ? (
-          <div className="jz-ctx-card">
-            {k.card.title || k.card.type || 'Attached context'}
-            <Button variant="ghost" onClick={() => k.setCard(null)}>Remove</Button>
-          </div>
+          <ContextCard card={k.card} onRemove={() => k.setCard(null)} />
         ) : null}
         footerActions={(
           <SegmentedControl
