@@ -103,6 +103,40 @@ describe('mock analyzer v2 contract', () => {
     expect(body.gc.young).toBeTruthy();
   });
 
+  function countFlameNodes(node) {
+    return 1 + (node.children || []).reduce((n, c) => n + countFlameNodes(c), 0);
+  }
+
+  it('flame route returns v2 body with diverse categories', async () => {
+    const { status, body } = await get('/v2/jvms/ns/pod/c/flame/cpu');
+    expect(status).toBe(200);
+    expect(body).toMatchObject({
+      kind: 'cpu',
+      n: 10_000,
+      flags: [],
+      window: { from: expect.any(String), to: expect.any(String) },
+      root: {
+        name: 'all',
+        category: expect.any(String),
+        self: expect.any(Number),
+        total: expect.any(Number),
+        children: expect.any(Array),
+      },
+    });
+    expect(countFlameNodes(body.root)).toBeGreaterThanOrEqual(25);
+    const cats = new Set();
+    (function walk(n) {
+      cats.add(n.category);
+      (n.children || []).forEach(walk);
+    })(body.root);
+    expect(cats.has('app')).toBe(true);
+    expect(cats.has('jdk')).toBe(true);
+    expect(cats.has('jvm')).toBe(true);
+    expect(cats.has('native')).toBe(true);
+    expect(body).not.toHaveProperty('tree');
+    expect(body).not.toHaveProperty('total');
+  });
+
   it('returns 503 for stale thread routes after the threshold only', async () => {
     clock = ANCHOR + 10_000;
     expect((await get('/v2/jvms/ns/pod/c/charts/thread_count?start=1')).status).toBe(200);

@@ -17,14 +17,14 @@ const GROUPS = [
   { group: 'nmt', state: 'unavailable', metric: 'nmt.total.bytes', value: null, normal: null, unit: 'bytes', vs_normal: null, flags: ['nmt_off'], reason: 'NMT is off' },
   { group: 'container', state: 'ok', metric: 'container.memory.used.bytes', value: 2_100_000_000, normal: 2_000_000_000, unit: 'bytes', vs_normal: 1.05 },
   { group: 'threads', state: 'critical', metric: 'threads.live.count', value: 220, normal: 80, unit: 'count', vs_normal: 2.75 },
-  { group: 'locks', state: 'ok', metric: 'locks.contended.per_s', value: 12, normal: 10, unit: 'count_per_s', vs_normal: 1.2 },
-  { group: 'vt', state: 'ok', metric: 'vt.pinned.per_s', value: 0.2, normal: 0.1, unit: 'count_per_s', vs_normal: 2.0 },
+  { group: 'locks', state: 'ok', metric: 'locks.contended.per_s', value: 12, normal: 10, unit: 'per_s', vs_normal: 1.2 },
+  { group: 'vt', state: 'ok', metric: 'vt.pinned.per_s', value: 0.2, normal: 0.1, unit: 'per_s', vs_normal: 2.0 },
   { group: 'safepoint', state: 'ok', metric: 'safepoint.duration.us', value: 800, normal: 600, unit: 'us', vs_normal: 1.33 },
   { group: 'jit', state: 'ok', metric: 'jit.queue.count', value: 4, normal: 3, unit: 'count', vs_normal: 1.33 },
   { group: 'classes', state: 'ok', metric: 'classes.loaded.count', value: 12_400, normal: 12_000, unit: 'count', vs_normal: 1.03 },
   { group: 'socket', state: 'ok', metric: 'socket.read.us', value: 2_500, normal: 2_000, unit: 'us', vs_normal: 1.25 },
   { group: 'file', state: 'ok', metric: 'file.read.bytes_per_s', value: 120_000, normal: 100_000, unit: 'bytes_per_s', vs_normal: 1.2 },
-  { group: 'exceptions', state: 'ok', metric: 'exceptions.thrown.per_s', value: 0.4, normal: 0.2, unit: 'count_per_s', vs_normal: 2.0 },
+  { group: 'exceptions', state: 'ok', metric: 'exceptions.thrown.per_s', value: 0.4, normal: 0.2, unit: 'per_s', vs_normal: 2.0 },
   { group: 'alloc', state: 'critical', metric: 'alloc.rate.bytes_per_s', value: 120_000_000, normal: 50_000_000, unit: 'bytes_per_s', vs_normal: 2.4 },
   { group: 'endpoint', state: 'ok', metric: 'endpoint.latency.us', value: 45_000, normal: 40_000, unit: 'us', vs_normal: 1.13 },
 ];
@@ -246,6 +246,61 @@ export function createAnalyzerHandler({
     };
   }
 
+  /** Analyzer v2 flame body — ≥25 nodes across app/jdk/jvm/native; ~38% app self for takeaway. */
+  function flameBody(kind, window) {
+    const n = (name, category, total, self, children = []) => ({ name, category, self, total, children });
+    const leaf = (name, category, total, self = total) => n(name, category, total, self);
+    const root = n('all', 'jdk', 10_000, 0, [
+      n('com.acme.OrdersService.handle', 'app', 3_900, 0, [
+        leaf('com.acme.OrdersService.validate', 'app', 1_050),
+        leaf('com.acme.OrdersService.enrich', 'app', 880),
+        n('com.acme.db.Pool.acquire', 'app', 820, 0, [
+          leaf('com.acme.db.Pool.wait', 'app', 420),
+          leaf('com.acme.db.Conn.prepare', 'app', 400),
+        ]),
+        leaf('com.acme.metrics.Timer.record', 'app', 650),
+        leaf('com.acme.OrdersService.persist', 'app', 580),
+      ]),
+      n('org.eclipse.jetty.server.HttpConnection.onFillable', 'jdk', 2_200, 0, [
+        n('org.eclipse.jetty.io.ChannelEndPoint.fill', 'jdk', 1_100, 0, [
+          leaf('sun.nio.ch.SocketDispatcher.read0', 'jdk', 580),
+          leaf('java.nio.DirectByteBuffer.<init>', 'jdk', 520),
+        ]),
+        leaf('org.eclipse.jetty.http.HttpParser.parse', 'jdk', 650),
+        leaf('org.eclipse.jetty.server.AsyncContentProducer.produce', 'jdk', 450),
+      ]),
+      n('java.lang.Thread.run', 'jdk', 1_400, 0, [
+        n('java.util.concurrent.ThreadPoolExecutor$Worker.run', 'jdk', 860, 0, [
+          leaf('java.util.concurrent.locks.AbstractQueuedSynchronizer.acquire', 'jdk', 440),
+          leaf('java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue.take', 'jdk', 420),
+        ]),
+        leaf('java.lang.Thread.sleep', 'jdk', 540),
+      ]),
+      n('PSParallelCompact::invoke', 'jvm', 1_100, 0, [
+        leaf('PSParallelCompact::compact', 'jvm', 620),
+        leaf('G1CollectedHeap::do_collection_pause_at_safepoint', 'jvm', 480),
+      ]),
+      n('libjvm.so.CompileBroker::compiler_thread_loop', 'jvm', 1_000, 0, [
+        n('CompileBroker::invoke_compiler_on_method', 'jvm', 520, 0, [
+          leaf('Compile::Compile', 'jvm', 290),
+          leaf('C2Compiler::compile_method', 'jvm', 230),
+        ]),
+        leaf('java_lang_Throwable::fill_in_stack_trace', 'jvm', 480),
+      ]),
+      n('libc.so.6.epoll_wait', 'native', 1_000, 0, [
+        leaf('libpthread.so.0.pthread_cond_wait', 'native', 520),
+        leaf('librt.so.1.clock_gettime', 'native', 480),
+      ]),
+    ]);
+    return {
+      kind: kind === 'flame' ? 'cpu' : (kind || 'cpu'),
+      window: window || report().window,
+      n: 10_000,
+      flags: [],
+      root,
+    };
+  }
+
   function queryBody(u) {
     const metric = u.searchParams.get('metric') || '';
     const group = u.searchParams.get('group') || '';
@@ -343,10 +398,7 @@ export function createAnalyzerHandler({
     if (u.pathname.includes('/flame/')) {
       const kind = u.pathname.split('/').pop();
       if (isStaleMatch(kind)) return json(res, 503, { error: 'stale', message: 'simulated stale' });
-      return json(res, 200, {
-        total: 1000,
-        tree: ['root', 1000, [['com.acme.OrdersService', 400, [], '', 'com.acme.OrdersService'], ['java.lang.Thread', 200, [], '', 'java.lang.Thread']], '', 'root'],
-      });
+      return json(res, 200, flameBody(kind, report().window));
     }
     if (u.pathname.endsWith('/frames')) {
       return json(res, 200, {

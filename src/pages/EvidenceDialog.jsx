@@ -5,7 +5,7 @@ import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/Segme
 import { Badge } from '@astryxdesign/core/Badge';
 import { api, jvmRef } from '../app/core.js';
 import { useStore } from '../app/store.js';
-import { renderFlame } from '../flame/flame.js';
+import { renderFlame, toTree, FRAME_UNIT, GROUP_KIND } from '../flame/flame.js';
 import { XIcon } from '../ui/icons.jsx';
 
 export function EvidenceDialog({ open, onOpenChange, incident }) {
@@ -14,6 +14,7 @@ export function EvidenceDialog({ open, onOpenChange, incident }) {
   const [frames, setFrames] = useState([]);
   const [flame, setFlame] = useState(null);
   const flameHost = useRef(null);
+  const flameSt = useRef({});
   const closeRef = useRef(null);
 
   useEffect(() => {
@@ -56,15 +57,19 @@ export function EvidenceDialog({ open, onOpenChange, incident }) {
   }, [open]);
 
   useEffect(() => {
-    if (!open || tab !== 'flame' || !flame || !flameHost.current) return undefined;
+    if (!open || tab !== 'flame' || !flameHost.current) return undefined;
     const host = flameHost.current;
-    renderFlame(host, flame, { fill: true });
+    const tree = flame ? toTree(flame) : null;
+    const kind = tree?.kind || GROUP_KIND[incident?.group] || 'cpu';
+    const opts = { fill: true, unit: FRAME_UNIT[kind] || FRAME_UNIT.cpu, st: flameSt.current };
+    renderFlame(host, tree, opts);
+    if (!tree) return undefined;
     const ro = new ResizeObserver(() => {
-      requestAnimationFrame(() => renderFlame(host, flame, { fill: true }));
+      requestAnimationFrame(() => renderFlame(host, tree, opts));
     });
     ro.observe(host);
     return () => ro.disconnect();
-  }, [open, tab, flame]);
+  }, [open, tab, flame, incident?.group]);
 
   const title = `Where in code · ${incident?.title || incident?.type || ''}`;
 

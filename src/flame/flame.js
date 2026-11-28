@@ -87,11 +87,19 @@ export function renderFlame(host, fl, o) {
   if (!host.querySelector('canvas')) {
     const tk = flTakeaway(fl);
     host.innerHTML = `${o.legend !== false ? `<div class="fl-legend">${flLegendHTML(flCats(fl))}</div>` : ''}${o.take !== false ? `<p class="fl-take">${tk.html}</p>` : ''}
-    <div class="fl-bar"><nav class="fl-crumbs" aria-label="Zoom path"></nav>
-      <label class="fl-search search" title="Highlight frames whose name contains this text"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" data-flq placeholder="Search frames" autocomplete="off" aria-label="Search frames" value="${esc(st.q || '')}"></label><span class="fl-match" aria-live="polite"></span>
-      <span class="fl-hint">Hover for details · click a frame to zoom</span>
-      <button type="button" class="fl-flip" data-flflip aria-pressed="false" title="Flip: root at the top (icicle)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span></span></button>
-      <button type="button" class="btn sm" data-flreset>Reset zoom</button></div><div class="fl-wrap"><canvas class="fl-c" tabindex="0" role="img"></canvas></div>`;
+    <div class="fl-bar">
+      <div class="fl-bar-left">
+        <label class="fl-search search" title="Highlight frames whose name contains this text"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" data-flq placeholder="Search frames" autocomplete="off" aria-label="Search frames" value="${esc(st.q || '')}"></label>
+        <span class="fl-match" aria-live="polite"></span>
+        <nav class="fl-crumbs" aria-label="Zoom path" hidden></nav>
+      </div>
+      <div class="fl-bar-right">
+        <span class="fl-hint">Hover for details · click a frame to zoom</span>
+        <button type="button" class="fl-flip" data-flflip aria-pressed="false" title="Flip: root at the top (icicle)"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"/></svg><span>Flame</span></button>
+        <button type="button" class="btn sm" data-flreset>Reset zoom</button>
+      </div>
+    </div>
+    <div class="fl-card"><div class="fl-wrap"><canvas class="fl-c" tabindex="0" role="img" aria-label="Flame graph"></canvas></div></div>`;
     host.onclick = (e) => {
       if (e.target.closest('[data-flreset]')) { st.zoom = null; renderFlame(host, fl, o); host.querySelector('canvas').focus(); return; }
       if (e.target.closest('[data-flflip]')) { st.flip = !st.flip; st._scrolled = false; renderFlame(host, fl, o); const w = host.querySelector('.fl-wrap'); w.scrollTop = st.flip ? 0 : w.scrollHeight; return; }
@@ -102,7 +110,14 @@ export function renderFlame(host, fl, o) {
       if ((e.key === 'Backspace' || e.key === 'Escape') && (st.zoom || []).length) { e.preventDefault(); e.stopPropagation(); st.zoom = st.zoom.slice(0, -1); if (!st.zoom.length) st.zoom = null; renderFlame(host, fl, o); }
     });
   }
-  host.querySelector('.fl-crumbs').innerHTML = crumbs.map((c, i) => (i === crumbs.length - 1 ? `<span aria-current="true">${esc(c)}</span>` : `<button type="button" data-flcrumb="${esc(path.slice(0, i).join('\u0001'))}">${esc(c)}</button>`)).join('<i>›</i>');
+  const crumbsEl = host.querySelector('.fl-crumbs');
+  if (path.length) {
+    crumbsEl.hidden = false;
+    crumbsEl.innerHTML = crumbs.slice(1).map((c, i) => (i === crumbs.length - 2 ? `<span aria-current="true">${esc(c)}</span>` : `<button type="button" data-flcrumb="${esc(path.slice(0, i + 1).join('\u0001'))}">${esc(c)}</button>`)).join('<i>›</i>');
+  } else {
+    crumbsEl.hidden = true;
+    crumbsEl.innerHTML = '';
+  }
   host.querySelector('[data-flreset]').disabled = !path.length;
   const fb = host.querySelector('[data-flflip]'); fb.setAttribute('aria-pressed', !!st.flip); fb.querySelector('span').textContent = st.flip ? 'Icicle' : 'Flame'; fb.title = st.flip ? 'Flip: root at the bottom (flame graph)' : 'Flip: root at the top (icicle)';
   const q = (st.q || '').trim().toLowerCase();
