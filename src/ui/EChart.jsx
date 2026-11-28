@@ -2,16 +2,21 @@ import { useEffect, useRef } from 'react';
 import * as echarts from 'echarts';
 import { setOpt, updateOpt } from '../views/shared.js';
 
-export function adaptForWidth(option, width) {
-  if (!option || width >= 520) return option;
-  const splitNumber = width < 400 ? 3 : 4;
-  const axes = [].concat(option.xAxis || []);
+function adaptAxes(option, key, width) {
+  const raw = option[key];
+  if (!raw) return null;
+  const splitNumber = width < 400 ? 3 : width < 520 ? 4 : null;
+  const axes = [].concat(raw);
   const adaptedAxes = axes.map((ax) => {
     if (!ax) return ax;
     const prevFormatter = ax.axisLabel?.formatter;
-    const axisLabel = { ...(ax.axisLabel || {}), hideOverlap: true };
+    const axisLabel = {
+      ...(ax.axisLabel || {}),
+      hideOverlap: true,
+      interval: ax.axisLabel?.interval ?? 'auto',
+    };
     const labels = ax.data;
-    if (Array.isArray(labels) && labels.length > 8) {
+    if (width < 520 && Array.isArray(labels) && labels.length > 8) {
       const step = Math.ceil(labels.length / 4);
       axisLabel.formatter = (v, i) => {
         if (typeof i === 'number' && i % step !== 0) return '';
@@ -22,14 +27,22 @@ export function adaptForWidth(option, width) {
     }
     return {
       ...ax,
-      splitNumber: Math.min(ax.splitNumber ?? splitNumber, splitNumber),
+      ...(splitNumber != null ? { splitNumber: Math.min(ax.splitNumber ?? splitNumber, splitNumber) } : {}),
       axisLabel,
     };
   });
+  return { adaptedAxes, isArray: Array.isArray(raw) };
+}
+
+export function adaptForWidth(option, width) {
+  if (!option) return option;
   const next = { ...option };
-  if (Array.isArray(option.xAxis)) next.xAxis = adaptedAxes;
-  else if (option.xAxis) next.xAxis = adaptedAxes[0];
-  else next.xAxis = adaptedAxes;
+  for (const key of ['xAxis', 'yAxis']) {
+    const out = adaptAxes(option, key, width);
+    if (!out) continue;
+    if (out.isArray) next[key] = out.adaptedAxes;
+    else next[key] = out.adaptedAxes[0];
+  }
   return next;
 }
 

@@ -43,3 +43,19 @@ export function CheckIcon({ className = 'icon', style } = {}) {
     </svg>
   );
 }
+
+export function PauseIcon({ className = 'icon', style } = {}) {
+  return (
+    <svg className={className} style={style} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M9 7v10M15 7v10" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function PlayIcon({ className = 'icon', style } = {}) {
+  return (
+    <svg className={className} style={style} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M9 7.5v9l8-4.5z" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}

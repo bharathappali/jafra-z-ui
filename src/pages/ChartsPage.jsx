@@ -5,7 +5,8 @@ import { Selector } from '@astryxdesign/core/Selector';
 import { SegmentedControl, SegmentedControlItem } from '@astryxdesign/core/SegmentedControl';
 import { qs } from '../app/core.js';
 import { setChatOpen, useStore } from '../app/store.js';
-import { GROUP_ORDER, GROUP_LABEL } from '../charts/registry.js';
+import { GROUP_ORDER } from '../charts/registry.js';
+import { GROUP_LABEL } from '../views/shared.js';
 import { Panel } from '../ui/Panel.jsx';
 import { EChart } from '../ui/EChart.jsx';
 import { ChartTable } from '../ui/ChartTable.jsx';
@@ -85,7 +86,7 @@ export function ChartsPage() {
         </Banner>
       ) : (
         <Panel
-          title={selected?.title || 'Chart'}
+          title={selected ? (GROUP_LABEL[selected.group] || selected.title || 'Chart') : 'Chart'}
           titleLevel={2}
           kpi={typeof data?.summary === 'string' ? data.summary : null}
           stale={isStale}

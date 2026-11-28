@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '@testing-library/react';
-import { make, NewChatIcon, CubeIcon, CheckIcon } from './icons.jsx';
+import { make, NewChatIcon, CubeIcon, CheckIcon, PauseIcon, PlayIcon } from './icons.jsx';
 
 describe('icons', () => {
   it('make renders aria-hidden svg with sprite href', () => {
@@ -17,5 +17,9 @@ describe('icons', () => {
     expect(b.container.querySelector('svg')).toBeTruthy();
     const c = render(<CheckIcon />);
     expect(c.container.querySelector('svg')).toBeTruthy();
+    const d = render(<PauseIcon />);
+    expect(d.container.querySelector('svg')).toBeTruthy();
+    const e = render(<PlayIcon />);
+    expect(e.container.querySelector('svg')).toBeTruthy();
   });
 });

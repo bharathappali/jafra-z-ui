@@ -4,7 +4,10 @@ import { adaptForWidth } from './EChart.jsx';
 describe('adaptForWidth', () => {
   it('leaves wide charts untouched structurally', () => {
     const opt = { xAxis: { type: 'category', data: ['a', 'b', 'c'] } };
-    expect(adaptForWidth(opt, 800).xAxis.data).toEqual(['a', 'b', 'c']);
+    const out = adaptForWidth(opt, 800);
+    expect(out.xAxis.data).toEqual(['a', 'b', 'c']);
+    expect(out.xAxis.axisLabel.hideOverlap).toBe(true);
+    expect(out.xAxis.axisLabel.interval).toBe('auto');
   });
 
   it('thins labels on narrow charts', () => {
