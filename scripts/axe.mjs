@@ -11,7 +11,9 @@ const SCREENS = [
 ];
 
 const base = process.env.JZ_AXE_URL || 'http://127.0.0.1:5173';
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: process.env.JZ_PW_CHANNEL || undefined }).catch(
+  () => chromium.launch(),
+);
 let failed = 0;
 try {
   for (const dark of [false, true]) {
