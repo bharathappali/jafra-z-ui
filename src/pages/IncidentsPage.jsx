@@ -60,6 +60,23 @@ function incidentCount(g, incidents) {
   return (g.open_incidents || []).length || incidents.filter((i) => i.group === g.group).length;
 }
 
+/** Stale pill when fetch failed or last-good data aged out (including first-fetch 503). */
+export function showAttentionStale(error, isStale, data) {
+  return !!(error || (isStale && data));
+}
+
+/** Mini-chart x labels in UTC (HH:MM), matching the rest of the page. */
+export function attentionUtcLabel(value) {
+  const ms = typeof value === 'number' ? value : Date.parse(value);
+  if (!Number.isFinite(ms)) return '';
+  return new Date(ms).toISOString().slice(11, 16);
+}
+
+/** Mini-chart y labels using the subsystem unit (MiB/s, ms, …). */
+export function attentionYLabel(value, unit) {
+  return fmtUnit(value, normUnit(unit));
+}
+
 function AttentionPanel({ g, idx, incidents }) {
   const s = useStore();
   const ref = s.selected ? jvmRef(s.selected) : null;
@@ -71,19 +88,30 @@ function AttentionPanel({ g, idx, incidents }) {
 
   const points = (live.data?.points || []).map((p) => (Array.isArray(p) ? p : [p.t, p.v]));
   const option = points.length ? {
-    grid: { left: 4, right: 8, top: 8, bottom: 20, containLabel: true },
-    xAxis: { type: 'time', axisLabel: { hideOverlap: true, fontSize: 9 } },
+    grid: { left: 8, right: 14, top: 8, bottom: 28, containLabel: true },
+    xAxis: {
+      type: 'time',
+      axisLabel: {
+        hideOverlap: true,
+        fontSize: 9,
+        formatter: (v) => attentionUtcLabel(v),
+      },
+    },
     yAxis: {
       type: 'value',
       splitNumber: 3,
-      axisLabel: { hideOverlap: true, fontSize: 9, formatter: (v) => fmt(v) },
+      axisLabel: {
+        hideOverlap: true,
+        fontSize: 9,
+        formatter: (v) => attentionYLabel(v, g.unit),
+      },
     },
     series: [{ type: 'line', data: points, showSymbol: false, areaStyle: { opacity: 0.12 } }],
   } : null;
   const topInc = incidents
     .filter((i) => i.group === g.group)
     .sort((a, b) => (Number(isOpen(b)) - Number(isOpen(a))) || ((SEV[b.level] || 0) - (SEV[a.level] || 0)))[0];
-  const showStale = !!(live.error || live.isStale) && live.data;
+  const showStale = showAttentionStale(live.error, live.isStale, live.data);
 
   return (
     <Panel
@@ -94,11 +122,13 @@ function AttentionPanel({ g, idx, incidents }) {
       kpi={kpiText(g)}
       stale={!!showStale}
       lastUpdated={live.lastUpdated}
-      staleReason={live.error ? String(live.error.message || live.error) : ''}
+      staleReason=""
     >
       {topInc ? <p className="jz-muted">{topInc.headline || topInc.felt || typeTitle(topInc.type)}</p> : <p className="jz-muted">No incident in this window</p>}
       {option ? (
         <EChart option={option} height={120} ariaLabel={`${groupName(g)} over the window`} />
+      ) : live.error ? (
+        <p className="jz-muted jz-small">Analyzer isn't responding. Retrying…</p>
       ) : (
         <p className="jz-muted jz-small">Waiting for samples…</p>
       )}

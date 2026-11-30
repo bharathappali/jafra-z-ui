@@ -70,13 +70,28 @@ async function main() {
   await waitHttp(`http://127.0.0.1:${analyzerPort}/v2/workloads`);
   await waitHttp(base);
 
-  const browser = await chromium.launch({ headless: true });
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true });
+  } catch {
+    // Prefer bundled Chromium; fall back to system Chrome when playwright browsers are missing.
+    browser = await chromium.launch({ headless: true, channel: 'chrome' });
+  }
   const errors = [];
   try {
     for (const theme of ['light', 'dark']) {
       for (const [w, h] of [[1440, 900], [1100, 800], [390, 844]]) {
         const page = await browser.newPage({ viewport: { width: w, height: h } });
         page.on('pageerror', (e) => errors.push(`${theme}@${w}: ${e.message}`));
+        page.on('console', (msg) => {
+          const type = msg.type();
+          if (type !== 'error' && type !== 'warning') return;
+          const text = msg.text();
+          const loc = msg.location?.()?.url || '';
+          // Stale demo 503s; favicon/sourcemap noise.
+          if (/Can't get DOM width or height|Download the React DevTools|status of 503|Failed to load resource:.*503|favicon\.ico|status of 404/i.test(`${text} ${loc}`)) return;
+          errors.push(`${theme}@${w} console.${type}: ${text}${loc ? ` @ ${loc}` : ''}`);
+        });
 
         await gotoReady(page, `${base}/?theme=${theme}`, '.jz-sev');
         const expectY = w <= 1100 ? 8 : 10;
