@@ -16,6 +16,9 @@ const FIXTURE_INCIDENTS = [
     felt: 'Stalls',
     together: { related: ['pool_saturation-1700000000000-1'] },
     where: [{ frame: 'com.example.Hot', share_pct: 40 }],
+    todo: ['Raise the CPU limit', 'Check the hot frame'],
+    confidence: 'medium',
+    questions: ['Why is CPU throttling open?', 'Which threads burn the quota?'],
     how_bad: {
       evidence: {
         worst: { value: 55, unit: 'pct', at: '2023-11-14T22:14:00.000Z' },
@@ -79,6 +82,12 @@ describe('IncidentDetail', () => {
     const text = container.textContent || '';
     expect(text).not.toMatch(/\-\d{10,}\-/);
     expect(text).toMatch(/Open since/i);
+    expect(text).toMatch(/Where in code/i);
     expect(text).toMatch(/Stack frames and flame graph/i);
+    expect(text).toMatch(/What to do/i);
+    expect(text).toMatch(/Raise the CPU limit/i);
+    expect(text).toMatch(/Confidence medium/i);
+    expect(text).toMatch(/Starter questions/i);
+    expect(text).toMatch(/throttl/i);
   });
 });

@@ -4,7 +4,7 @@ import { Button } from '@astryxdesign/core/Button';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { api, jvmRef, state as coreState } from '../app/core.js';
-import { cardModel, typeTitle } from '../incidents/model.js';
+import { cardModel, CONF_TIP, typeTitle } from '../incidents/model.js';
 import { pickQuestions } from '../chat/questions.js';
 import { askKusma } from '../kusma/bus.js';
 import { setChatOpen, useStore } from '../app/store.js';
@@ -104,8 +104,10 @@ export function IncidentDetail({ id, onSelect }) {
           />
         </div>
         {card.confidence != null ? (
-          <Tooltip content={`Confidence ${card.confidence}`} focusTrigger="always">
-            <span className="jz-detail-conf jz-conf" tabIndex={0}>Confidence {String(card.confidence)}</span>
+          <Tooltip content={CONF_TIP[card.confidence] || `Confidence ${card.confidence}`} focusTrigger="always">
+            <span className="jz-detail-conf" tabIndex={0}>
+              <Badge variant="neutral" label={`Confidence ${String(card.confidence)}`} />
+            </span>
           </Tooltip>
         ) : null}
       </header>
@@ -158,26 +160,40 @@ export function IncidentDetail({ id, onSelect }) {
           {card.together?.groupsLine ? <p className="jz-muted jz-small">Also off normal: {card.together.groupsLine}</p> : null}
         </section>
         <section className="jz-detail-section jz-detail-section--where">
-          <h4 className="jz-detail-label">Where</h4>
-          <div className="jz-detail-where">
-            <span className="jz-frame-name">{frame || '—'}</span>
-            {share != null ? <span className="jz-num">{share}%</span> : null}
-            <Button variant="ghost" aria-haspopup="dialog" onClick={() => setEvidenceOpen(true)}>
+          <h4 className="jz-detail-label">Where in code</h4>
+          <div className="jz-detail-where-strip">
+            <code className="jz-frame-name">{frame || '—'}</code>
+            {share != null ? <span className="jz-num jz-frame-share">{share}%</span> : null}
+            <button
+              type="button"
+              className="jz-detail-flame-link"
+              aria-haspopup="dialog"
+              onClick={() => setEvidenceOpen(true)}
+            >
               Stack frames and flame graph
-            </Button>
+            </button>
           </div>
         </section>
+        {card.todo?.length ? (
+          <section className="jz-detail-section jz-detail-section--todo">
+            <h4 className="jz-detail-label">What to do</h4>
+            <ol className="jz-detail-todo">
+              {card.todo.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </section>
+        ) : null}
       </div>
 
       {questions.length ? (
         <section className="jz-detail-starters">
           <h4 className="jz-detail-label">Starter questions</h4>
-          <h4 className="jz-sr-only">Ask KUSMA</h4>
-          <ul className="jz-qs">
+          <ul className="jz-qs jz-qs--grid">
             {questions.map((q) => (
               <li key={q}>
                 <Button variant="ghost" onClick={() => { askKusma({ card, text: q, send: true }); setChatOpen(true); }}>
-                  <SparkleIcon style={{ width: 14, height: 14 }} />
+                  <SparkleIcon style={{ width: 14, height: 14 }} aria-hidden="true" />
                   <span>{q}</span>
                 </Button>
               </li>
