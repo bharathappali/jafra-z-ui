@@ -19,7 +19,7 @@ console.error = (...args) => {
 };
 console.warn = (...args) => {
   const msg = asMsg(args);
-  if (/usePopover:.*dialogLabel|unnamed dialog|dialogLabel/.test(msg)) {
+  if (/usePopover:.*dialogLabel|unnamed dialog|dialogLabel|open dialog has no accessible name/.test(msg)) {
     _warn(...args);
     throw new Error(`Forbidden console warn: ${msg}`);
   }

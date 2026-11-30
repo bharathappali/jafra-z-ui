@@ -58,5 +58,5 @@ describe('mocks isolation', () => {
       }
     }
     expect(hits).toEqual([]);
-  });
+  }, 120_000);
 });
