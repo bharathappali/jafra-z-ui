@@ -20,4 +20,8 @@ describe('app.css text-on-pastel pairs', () => {
     expect(contrastRatio('#A21F17', '#FDE7EA')).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio('#6B4400', '#FFF0BE')).toBeGreaterThanOrEqual(4.5);
   });
+  it('selected incident subtitle on dark accent wash meets AA', () => {
+    // #D0D2F0 on ~#2E2F5A (dark panel + rgba(159,161,255,.22) wash)
+    expect(contrastRatio('#D0D2F0', '#2E2F5A')).toBeGreaterThanOrEqual(4.5);
+  });
 });
