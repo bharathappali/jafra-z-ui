@@ -10,10 +10,12 @@ describe('StaleBadge', () => {
     expect(pill.getAttribute('tabindex')).toBe('0');
   });
 
-  it('puts reason on its own line in the tooltip text', () => {
+  it('uses plain-language copy and never surfaces simulated stale', () => {
     const ts = Date.UTC(2024, 0, 1, 12, 0, 0);
-    const tip = staleTooltipText(ts, 'simulated stale');
-    expect(tip).toMatch(/Showing the last good data\./);
-    expect(tip).toMatch(/\nsimulated stale$/);
+    const tip = staleTooltipText(ts, 'simulated stale', ts + 15_000);
+    expect(tip).toBe(
+      "Analyzer isn't responding. Showing the last good data from 12:00:00 UTC (15 s ago).",
+    );
+    expect(tip).not.toMatch(/simulated stale/i);
   });
 });
