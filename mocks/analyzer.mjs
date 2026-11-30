@@ -50,6 +50,28 @@ const CHART_BY_GROUP = {
   endpoint: 'endpoint_latency',
 };
 
+/** Human view titles aligned with v4.3 phrasing (Charts page). */
+const CHART_TITLE_BY_GROUP = {
+  cpu: 'CPU used vs the limit',
+  heap: 'Heap used vs committed',
+  gc: 'GC pauses',
+  metaspace: 'Metaspace and class loading',
+  codecache: 'Code cache',
+  nmt: 'NMT by category',
+  container: 'Memory vs the pod limit',
+  threads: 'Threads over time',
+  locks: 'Lock contention by monitor class',
+  vt: 'Virtual thread pinning',
+  safepoint: 'Safepoints',
+  jit: 'JIT compilations and deopts',
+  classes: 'Classes loaded',
+  socket: 'Socket read latency',
+  file: 'File I/O',
+  exceptions: 'Exceptions by class',
+  alloc: 'Allocation rate',
+  endpoint: 'Endpoint latency',
+};
+
 function seriesPoints(anchor, base, amp, n = 30) {
   const step = 30_000;
   const start = anchor - 900_000;
@@ -68,6 +90,7 @@ export function createAnalyzerHandler({
   staleGroup = process.env.STALE_GROUP || '',
   boot = Date.now(),
   now = () => Date.now(),
+  toolExecDelayMs = Number(process.env.TOOL_EXEC_DELAY_MS || 0),
 } = {}) {
   function json(res, code, body) {
     res.writeHead(code, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
@@ -234,7 +257,7 @@ export function createAnalyzerHandler({
     const points = seriesPoints(anchor, base, amp);
     return {
       window: report().window,
-      summary: `${g.group} ${base}`,
+      summary: `${CHART_TITLE_BY_GROUP[g.group] || g.group}: ${base}${g.unit === 'pct' ? '%' : g.unit ? ` ${g.unit}` : ''}`,
       metric: g.metric,
       unit: g.unit,
       value: g.value,
@@ -378,7 +401,7 @@ export function createAnalyzerHandler({
       return json(res, 200, {
         charts: GROUPS.map((g) => ({
           id: CHART_BY_GROUP[g.group],
-          title: g.group,
+          title: CHART_TITLE_BY_GROUP[g.group] || g.group,
           group: g.group,
           availability: g.state === 'unavailable' ? 'nmt_off' : 'available',
           views: [{ id: 'time', title: 'Over time' }],
@@ -420,7 +443,12 @@ export function createAnalyzerHandler({
       return json(res, 200, { tools: [{ name: 'get_jvm_info', description: 'JVM info' }] });
     }
     if (u.pathname.includes('/tools/get_jvm_info')) {
-      return json(res, 200, { jdk: 21, gc: { old: 'G1Old', young: 'G1Young' }, profile: 'prod' });
+      const reply = () => json(res, 200, { jdk: 21, gc: { old: 'G1Old', young: 'G1Young' }, profile: 'prod' });
+      if (toolExecDelayMs > 0) {
+        setTimeout(reply, toolExecDelayMs);
+        return undefined;
+      }
+      return reply();
     }
     if (u.pathname.endsWith('/questions/starters') || u.pathname.includes('/starters')) {
       return json(res, 200, { developer: ['What is the worst incident?'], expert: ['Explain the GC pause'] });
