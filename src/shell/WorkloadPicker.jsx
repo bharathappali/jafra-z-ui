@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Popover } from '@astryxdesign/core/Popover';
 import { TextInput } from '@astryxdesign/core/TextInput';
 import { StatusDot } from '@astryxdesign/core/StatusDot';
@@ -88,10 +88,18 @@ export function buildWorkloadTreeItems(rows, selected, onPick) {
   return items;
 }
 
+export function focusFirstTreeItem(root) {
+  const item = root?.querySelector?.('[role="treeitem"]');
+  item?.focus?.();
+  return item || null;
+}
+
 export function WorkloadPicker({ mobile = false }) {
   const s = useStore();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
+  const popRef = useRef(null);
+  const triggerRef = useRef(null);
   const j = s.selected;
   const rows = useMemo(() => {
     const all = flatJvms();
@@ -101,18 +109,28 @@ export function WorkloadPicker({ mobile = false }) {
   }, [s.workloads, q]);
 
   const needle = q.trim();
-  const treeItems = useMemo(
-    () => buildWorkloadTreeItems(rows, j, (row) => { selectJvm(row); setOpen(false); }),
-    [rows, j],
-  );
+
+  function pickRow(row) {
+    selectJvm(row);
+    setOpen(false);
+    queueMicrotask(() => triggerRef.current?.focus());
+  }
+
+  const treeItems = buildWorkloadTreeItems(rows, j, pickRow);
 
   let empty = null;
   if (s.workloads == null) empty = 'Connecting…';
   else if (!s.workloads.length) empty = 'No JVMs yet';
 
+  function onSearchKeyDown(e) {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    focusFirstTreeItem(popRef.current);
+  }
+
   const body = (
-    <div className="jz-wl-pop" style={{ width: 420, maxWidth: '90vw' }}>
-      <div className="jz-wl-search">
+    <div className="jz-wl-pop" ref={popRef} style={{ width: 420, maxWidth: '90vw' }}>
+      <div className="jz-wl-search" onKeyDown={onSearchKeyDown}>
         <TextInput
           label="Search workloads"
           value={q}
@@ -148,7 +166,7 @@ export function WorkloadPicker({ mobile = false }) {
         placement="below"
         alignment="start"
         width={420}
-        dialogLabel="Workload picker"
+        label="Workload picker"
         content={body}
       >
         {(triggerProps) => (
@@ -157,6 +175,12 @@ export function WorkloadPicker({ mobile = false }) {
             className={`jz-ident-btn ${mobile ? 'jz-ident-btn--mobile' : ''}`}
             aria-label={empty || nameFor(j)}
             {...triggerProps}
+            ref={(node) => {
+              triggerRef.current = node;
+              const r = triggerProps.ref;
+              if (typeof r === 'function') r(node);
+              else if (r) r.current = node;
+            }}
           >
             <div className="jz-ident-left">
               <div className="jz-ident-crumb">
