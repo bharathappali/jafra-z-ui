@@ -1,7 +1,9 @@
-import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { Theme } from '@astryxdesign/core/theme';
 import { jafraTheme } from '../theme/generated/jafra.js';
+
+const setSettingsOpen = vi.fn();
 
 vi.mock('../services/config.js', async (orig) => {
   const mod = await orig();
@@ -28,7 +30,7 @@ vi.mock('../app/store.js', async (orig) => {
       settingsOpen: true,
       settingsFocusId: null,
     }),
-    setSettingsOpen: vi.fn(),
+    setSettingsOpen: (...args) => setSettingsOpen(...args),
     loadWorkloads: vi.fn(),
   };
 });
@@ -50,6 +52,11 @@ describe('SettingsDialog', () => {
     }
   });
 
+  afterEach(() => {
+    cleanup();
+    setSettingsOpen.mockClear();
+  });
+
   it('shows the service health section, intro, and UTC check time', async () => {
     const { SettingsDialog } = await import('./SettingsDialog.jsx');
     render(
@@ -57,10 +64,25 @@ describe('SettingsDialog', () => {
         <SettingsDialog />
       </Theme>,
     );
+    expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
     expect(screen.getByText(/Service URLs and health/i)).toBeTruthy();
     expect(screen.getByText('SERVICE HEALTH')).toBeTruthy();
     expect(screen.getAllByText(/checked 14:05:06 UTC/).length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  });
+
+  it('close button closes the dialog via onOpenChange', async () => {
+    const { SettingsDialog } = await import('./SettingsDialog.jsx');
+    render(
+      <Theme theme={jafraTheme} mode="light">
+        <SettingsDialog />
+      </Theme>,
+    );
+    const closeBtn = screen.getByRole('button', { name: /close/i });
+    fireEvent.click(closeBtn);
+    await waitFor(() => {
+      expect(setSettingsOpen).toHaveBeenCalledWith(false);
+    });
   });
 });
