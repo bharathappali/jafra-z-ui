@@ -54,7 +54,7 @@ export function useKusma() {
     }
     setRunning(true);
     setError(null);
-    setStatus('KUSMA is answering');
+    setStatus('Thinking…');
     const prevTurns = turnsRef.current;
     const userTurn = { id: `u-${Date.now()}`, role: 'user', text: msg, card: attach, at: Date.now() };
     const assistant = {

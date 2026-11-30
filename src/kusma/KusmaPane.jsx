@@ -34,33 +34,45 @@ function formatToolTarget(target) {
 }
 
 function isIncidentCard(card) {
-  return !!(card && (card.type === 'incident' || card.id));
+  return !!(card && (card.type === 'incident' || card.id || card.level || card.when));
+}
+
+/** Visible mid-run status for the single live region (F10). */
+export function paneStatus(k) {
+  if (!k.running) return '';
+  const last = k.turns.at(-1);
+  if (last?.role !== 'assistant') return k.status || 'Thinking…';
+  const tools = last.tools || [];
+  if (tools.some((t) => t.status === 'running')) return '';
+  if (tools.length && !last.answer) return 'Writing the answer…';
+  if (!tools.length && !last.answer) return k.status || 'Thinking…';
+  return k.status || 'Thinking…';
+}
+
+export function composerPlaceholder(k) {
+  if (k.running) return 'Queued when you send…';
+  if (k.turns.length) return 'Ask a follow-up…';
+  return 'Ask KUSMA…';
 }
 
 function ContextCard({ card, onRemove }) {
   if (!card) return null;
   const incident = isIncidentCard(card);
+  const severity = card.level || card.severity || '';
+  const windowText = card.when?.text || card.window || '';
   return (
     <div className={`jz-ctx-card${incident ? ' jz-ctx-card--incident' : ''}`}>
       <div className="jz-ctx-card-title">{card.title || card.type || 'Attached context'}</div>
-      {incident && (card.felt || card.group) ? (
+      {incident ? (
         <div className="jz-ctx-card-meta">
-          {[card.group, card.felt].filter(Boolean).join(' · ')}
+          {[severity, card.group, windowText || card.felt].filter(Boolean).join(' · ')}
         </div>
       ) : null}
-      {onRemove ? <Button variant="ghost" onClick={onRemove}>Remove</Button> : null}
+      {onRemove ? (
+        <Button variant="ghost" label="Remove" onClick={onRemove} />
+      ) : null}
     </div>
   );
-}
-
-function paneStatus(k) {
-  if (!k.running) return k.status || '';
-  const last = k.turns.at(-1);
-  if (last?.role !== 'assistant') return k.status || 'Working…';
-  const tools = last.tools || [];
-  if (tools.some((t) => t.status === 'running')) return '';
-  if (tools.length && !last.answer) return 'Writing the answer…';
-  return k.status || 'Working…';
 }
 
 export function KusmaPane() {
@@ -76,16 +88,13 @@ export function KusmaPane() {
     && (lastAssistant.tools || []).length > 0
     && !(lastAssistant.tools || []).some((t) => t.status === 'running')
     && !lastAssistant.answer;
+  const showStarters = !k.turns.length || (!!k.card && isIncidentCard(k.card) && !k.running);
 
   useEffect(() => {
     const el = scrollRef.current;
     if (!el || !k.running) return;
     el.scrollTop = el.scrollHeight;
   }, [k.turns, k.running]);
-
-  const composerPlaceholder = k.running
-    ? 'Queued when you send…'
-    : (k.turns.length ? 'Queue a follow-up…' : 'Ask KUSMA…');
 
   return (
     <aside id="jz-kusma" className="jz-kusma" aria-label="KUSMA">
@@ -115,11 +124,6 @@ export function KusmaPane() {
           {!k.turns.length ? (
             <div className="jz-kusma-empty">
               <p className="jz-muted">Ask about this JVM’s incidents and charts.</p>
-              <div className="jz-starters">
-                {starters.map((t) => (
-                  <Button key={t} variant="secondary" label={t} isDisabled={!!blockers.length} onClick={() => k.send(t)} />
-                ))}
-              </div>
             </div>
           ) : (
             <ChatMessageList>
@@ -151,7 +155,7 @@ export function KusmaPane() {
                         />
                       ) : null}
                       {writingAnswer && t === lastAssistant ? (
-                        <div className="jz-kusma-writing" aria-live="polite">
+                        <div className="jz-kusma-writing">
                           <Spinner aria-label="Writing the answer" />
                           <span>Writing the answer…</span>
                         </div>
@@ -167,16 +171,23 @@ export function KusmaPane() {
               ))}
             </ChatMessageList>
           )}
+
+          {showStarters && starters.length ? (
+            <div className="jz-starters">
+              {starters.map((t) => (
+                <Button key={t} variant="secondary" label={t} isDisabled={!!blockers.length} onClick={() => k.send(t)} />
+              ))}
+            </div>
+          ) : null}
         </div>
       </div>
 
-      {k.running && statusLine ? (
+      {statusLine ? (
         <div className="jz-kusma-status" aria-live="polite">
           <Spinner aria-label="KUSMA is working" />
           <span>{statusLine}</span>
         </div>
       ) : null}
-      <div className="jz-sr-only" aria-live="polite">{statusLine}</div>
 
       {k.error ? (
         <Banner status="error" title="KUSMA could not answer" description={String(k.error.message || k.error)} />
@@ -187,7 +198,7 @@ export function KusmaPane() {
           {k.queue.map((q, i) => (
             <li key={i}>
               {q.text}
-              <Button variant="ghost" onClick={() => k.setQueue((list) => list.filter((_, j) => j !== i))}>Remove</Button>
+              <Button variant="ghost" label="Remove" onClick={() => k.setQueue((list) => list.filter((_, j) => j !== i))} />
             </li>
           ))}
         </ul>
@@ -198,7 +209,7 @@ export function KusmaPane() {
         onChange={k.setDraft}
         onSubmit={() => k.send(k.draft)}
         onStop={k.running ? k.stop : undefined}
-        placeholder={composerPlaceholder}
+        placeholder={composerPlaceholder(k)}
         drawer={k.card ? (
           <ContextCard card={k.card} onRemove={() => k.setCard(null)} />
         ) : null}

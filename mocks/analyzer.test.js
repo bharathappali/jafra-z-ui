@@ -103,6 +103,24 @@ describe('mock analyzer v2 contract', () => {
     expect(body.gc.young).toBeTruthy();
   });
 
+  it('honours TOOL_EXEC_DELAY_MS on tool exec routes', async () => {
+    const delayed = await listenAnalyzer({
+      port: 0,
+      anchor: ANCHOR,
+      toolExecDelayMs: 80,
+    });
+    try {
+      const t0 = Date.now();
+      const res = await fetch(`${delayed.baseUrl}/v2/jvms/ns/pod/c/tools/get_jvm_info`);
+      const body = await res.json();
+      expect(res.status).toBe(200);
+      expect(body.jdk).toBe(21);
+      expect(Date.now() - t0).toBeGreaterThanOrEqual(70);
+    } finally {
+      await delayed.close();
+    }
+  });
+
   function countFlameNodes(node) {
     return 1 + (node.children || []).reduce((n, c) => n + countFlameNodes(c), 0);
   }

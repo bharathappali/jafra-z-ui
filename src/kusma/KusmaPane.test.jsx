@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { state } from '../app/core.js';
 
-const runKusma = vi.fn();
+const runKusma = vi.hoisted(() => vi.fn());
 
 vi.mock('./harness.js', () => ({ runKusma }));
 
@@ -24,6 +24,31 @@ vi.mock('../app/store.js', async (orig) => {
     setPersona: vi.fn(),
     setSettingsOpen: vi.fn(),
   };
+});
+
+describe('KUSMA mid-run copy (F10)', () => {
+  it('uses Thinking / Writing status and Ask a follow-up placeholder', async () => {
+    const { composerPlaceholder, paneStatus } = await import('./KusmaPane.jsx');
+    expect(paneStatus({ running: true, status: 'Thinking…', turns: [] })).toBe('Thinking…');
+    expect(paneStatus({
+      running: true,
+      status: 'Thinking…',
+      turns: [{ role: 'assistant', tools: [{ status: 'complete' }], answer: '' }],
+    })).toBe('Writing the answer…');
+    expect(composerPlaceholder({ running: true, turns: [] })).toBe('Queued when you send…');
+    expect(composerPlaceholder({ running: false, turns: [{ id: 1 }] })).toBe('Ask a follow-up…');
+    expect(composerPlaceholder({ running: false, turns: [] })).toBe('Ask KUSMA…');
+  });
+
+  it('documents opaque ≤1180 sheet (no translucent .92)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { dirname, join } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../styles/app.css'), 'utf8');
+    expect(css).toMatch(/F10 — opaque sheet/);
+    expect(css).toMatch(/background: #FBFBFF/);
+    expect(css).not.toMatch(/background: rgba\(255,255,255,\.92\)/);
+  });
 });
 
 describe('KUSMA tool progress', () => {
