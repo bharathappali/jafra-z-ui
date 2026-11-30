@@ -20,6 +20,16 @@ describe('adaptForWidth', () => {
     expect(out.xAxis.axisLabel.formatter(data[1], 1)).toBe('');
   });
 
+  it('thins timeline lane y labels at 390', () => {
+    const data = ['CPU', 'Heap', 'GC', 'Threads', 'Allocation', 'Locks'];
+    const opt = { yAxis: { type: 'category', data, axisLabel: { formatter: (v) => v } } };
+    const out = adaptForWidth(opt, 390);
+    expect(out.yAxis.axisLabel.hideOverlap).toBe(true);
+    const shown = data.map((d, i) => out.yAxis.axisLabel.formatter(d, i)).filter(Boolean);
+    expect(shown.length).toBeLessThanOrEqual(4);
+    expect(shown.length).toBeGreaterThan(0);
+  });
+
   it('keeps formatter functions without structuredClone', () => {
     const custom = (v) => `•${v}`;
     const opt = { xAxis: { type: 'category', data: ['a', 'b'], axisLabel: { formatter: custom } } };

@@ -16,12 +16,16 @@ function adaptAxes(option, key, width) {
       interval: ax.axisLabel?.interval ?? 'auto',
     };
     const labels = ax.data;
-    if (width < 520 && Array.isArray(labels) && labels.length > 8) {
-      const step = Math.ceil(labels.length / 4);
+    // F8: at phone widths, thin category ticks harder so lane names do not collide.
+    if (width < 520 && Array.isArray(labels) && labels.length > 4) {
+      const maxLabels = width < 400 ? 3 : 4;
+      const step = Math.max(1, Math.ceil(labels.length / maxLabels));
       axisLabel.formatter = (v, i) => {
         if (typeof i === 'number' && i % step !== 0) return '';
         return typeof prevFormatter === 'function' ? prevFormatter(v, i) : v;
       };
+      axisLabel.interval = 0;
+      axisLabel.hideOverlap = true;
     } else if (typeof prevFormatter === 'function') {
       axisLabel.formatter = prevFormatter;
     }
